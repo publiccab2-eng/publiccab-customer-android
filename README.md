@@ -1,19 +1,13 @@
-# Public Cab Customer Android App
+# Public Cab Android Apps
 
-Android WebView customer application for Public Cab.
+Private monorepo for the separate Cab Customer and Cab Driver Android applications.
 
-## Project contents
+- Customer package: `online.publiccab.customer`
+- Driver package: `online.publiccab.driver`
+- Both use the existing Firebase project: `public-service-11054`
 
-- Android application source
-- Customer app configuration and branding integration
-- Build and signing instructions
+The source projects must be uploaded into the repository root as `customer/` and `driver/`. The root GitHub Actions workflow builds both debug APKs independently and publishes them as downloadable workflow artifacts.
 
-## Security notes
+Never commit service-account private keys, signing keystores/passwords, or customer/driver personal data. Firebase Android client configuration files (`app/google-services.json`) belong only in their matching app module.
 
-- Uses the existing Public Cab Firebase project; do not create a second Firebase project.
-- Never commit service-account keys, API secrets, signing passwords, keystores, or customer data.
-- Launcher icon selection is limited to icon variants packaged in the installed APK. Adding a new icon requires a new app release.
-
-## Build
-
-See the Android project README and Gradle configuration for build and signing instructions.
+See the source package README for current integration status and remaining release checks.
