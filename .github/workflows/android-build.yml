@@ -6,6 +6,7 @@ on:
     paths:
       - 'driver/**'
       - 'customer/**'
+      - 'PublicCab_Android_Build_Environment_Ready.zip'
       - '.github/workflows/android-build.yml'
 permissions:
   contents: read
@@ -19,6 +20,11 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+      - name: Extract uploaded source package if present
+        run: |
+          if [ -f PublicCab_Android_Build_Environment_Ready.zip ]; then
+            unzip -o PublicCab_Android_Build_Environment_Ready.zip -d .
+          fi
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
