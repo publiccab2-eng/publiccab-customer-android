@@ -2,6 +2,8 @@ package online.publiccab.app
 
 import android.Manifest
 import android.app.Activity
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.app.LocaleManager
 import android.content.res.Configuration
 import android.os.LocaleList
@@ -99,10 +101,16 @@ class MainActivity : Activity() {
         root.addView(web,FrameLayout.LayoutParams(-1,-1))
         loading=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;gravity=android.view.Gravity.CENTER;setBackgroundColor(Color.rgb(16,27,53))
-            addView(ImageView(this@MainActivity).apply{setImageResource(R.drawable.driver_classic);layoutParams=LinearLayout.LayoutParams(132,132).apply{bottomMargin=12};scaleType=ImageView.ScaleType.FIT_CENTER})
-            addView(TextView(this@MainActivity).apply{text="PUBLIC CAB";gravity=android.view.Gravity.CENTER;textSize=28f;setTextColor(Color.WHITE);setTypeface(null,1)})
+            val brandLogo = ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.driver_classic)
+                layoutParams = LinearLayout.LayoutParams(232, 232).apply { bottomMargin = 20 }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            addView(brandLogo)
+            ObjectAnimator.ofPropertyValuesHolder(brandLogo, PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.04f, 0.94f), PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.04f, 0.94f)).apply { duration = 1500L; repeatCount = ObjectAnimator.INFINITE; start() }
+            addView(TextView(this@MainActivity).apply{text="PUBLIC CAB";gravity=android.view.Gravity.CENTER;textSize=30f;setTextColor(Color.WHITE);setTypeface(null,1);setPadding(24,0,24,20)})
             addView(ProgressBar(this@MainActivity).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(Color.rgb(245,196,0))})
-            addView(TextView(this@MainActivity).apply{text="SEARCHING...";textSize=13f;setTextColor(Color.rgb(245,196,0));setPadding(0,16,0,0)})
+            addView(TextView(this@MainActivity).apply{text="লোড হচ্ছে...";gravity=android.view.Gravity.CENTER;textSize=13f;setTextColor(Color.rgb(245,196,0));setPadding(0,16,0,0)})
         }
         root.addView(loading,FrameLayout.LayoutParams(-1,-1));setContentView(root)
     }
