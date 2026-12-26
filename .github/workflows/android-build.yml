@@ -40,23 +40,14 @@ jobs:
       - name: Prepare private upload signing key
         env:
           ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
-          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
-          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
-          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$ANDROID_UPLOAD_KEYSTORE_BASE64" || { echo "Missing ANDROID_UPLOAD_KEYSTORE_BASE64 Actions secret"; exit 1; }
-          test -n "$ANDROID_UPLOAD_KEY_ALIAS" || { echo "Missing ANDROID_UPLOAD_KEY_ALIAS Actions secret"; exit 1; }
-          test -n "$ANDROID_UPLOAD_STORE_PASSWORD" || { echo "Missing ANDROID_UPLOAD_STORE_PASSWORD Actions secret"; exit 1; }
-          test -n "$ANDROID_UPLOAD_KEY_PASSWORD" || { echo "Missing ANDROID_UPLOAD_KEY_PASSWORD Actions secret"; exit 1; }
           KEYSTORE_PATH="$RUNNER_TEMP/publiccab-upload-key.jks"
-          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
-          echo "PC_UPLOAD_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "PC_UPLOAD_KEY_ALIAS=$ANDROID_UPLOAD_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "PC_UPLOAD_STORE_PASSWORD=$ANDROID_UPLOAD_STORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "PC_UPLOAD_KEY_PASSWORD=$ANDROID_UPLOAD_KEY_PASSWORD" >> "$GITHUB_ENV"
           chmod 600 "$KEYSTORE_PATH"
+          echo "PC_UPLOAD_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME"
@@ -74,7 +65,15 @@ jobs:
           grep -q '"project_id": "public-service-11054"' app/google-services.json
       - name: Run unit tests and build signed APK + Play bundle
         working-directory: ${{ matrix.app }}
-        run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleRelease bundleRelease
+        env:
+          PC_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          PC_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          PC_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          test -n "$PC_UPLOAD_KEY_ALIAS"
+          test -n "$PC_UPLOAD_STORE_PASSWORD"
+          test -n "$PC_UPLOAD_KEY_PASSWORD"
+          gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleRelease bundleRelease
       - name: Verify generated APK and signed AAB
         working-directory: ${{ matrix.app }}
         run: |
