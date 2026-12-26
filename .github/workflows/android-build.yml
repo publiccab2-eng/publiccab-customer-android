@@ -11,6 +11,9 @@ on:
       - '.github/workflows/android-build.yml'
 permissions:
   contents: read
+concurrency:
+  group: public-cab-android-build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
