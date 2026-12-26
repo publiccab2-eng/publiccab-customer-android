@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var loading: LinearLayout
     private lateinit var logoView: ImageView
+    private lateinit var imagePicker: NativeImagePicker
 
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -81,6 +82,7 @@ class MainActivity : Activity() {
 
         WebView.setWebContentsDebuggingEnabled(false)
 
+        imagePicker = NativeImagePicker(this)
         buildScreen()
 
         val cached = safeHttpsUrl(
@@ -128,9 +130,19 @@ class MainActivity : Activity() {
 
                 return when (uri.scheme?.lowercase()) {
 
-                    "https" -> false
+                    "https" -> {
+                        val host = uri.host?.lowercase()
+                        if (host == "publiccab.online" || host == "www.publiccab.online" || host?.endsWith(".publiccab.online") == true) {
+                            false
+                        } else {
+                            try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) {
+                                Toast.makeText(this@MainActivity, "এই অ্যাপটি খোলা যাচ্ছে না", Toast.LENGTH_SHORT).show()
+                            }
+                            true
+                        }
+                    }
 
-                    "tel", "mailto" -> {
+                    "tel", "mailto", "sms", "whatsapp" -> {
                         try {
                             startActivity(
                                 Intent(Intent.ACTION_VIEW, uri)
@@ -176,6 +188,15 @@ class MainActivity : Activity() {
         webView.settings.setGeolocationEnabled(true)
 
         webView.webChromeClient = object : WebChromeClient() {
+
+            override fun onShowFileChooser(
+                view: WebView?,
+                filePathCallback: android.webkit.ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                if (filePathCallback == null) return false
+                return imagePicker.show(webView, filePathCallback)
+            }
 
             override fun onGeolocationPermissionsShowPrompt(
                 origin: String,
@@ -523,6 +544,8 @@ class MainActivity : Activity() {
             grantResults
         )
 
+        imagePicker.onPermissionResult(requestCode, grantResults)
+
         if (requestCode == 712) {
 
             val allowed = grantResults.any {
@@ -538,6 +561,12 @@ class MainActivity : Activity() {
             pendingGeoCallback = null
             pendingGeoOrigin = null
         }
+    }
+
+    @Deprecated("Deprecated on newer Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        imagePicker.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onResume() {
