@@ -70,6 +70,7 @@ class MainActivity : Activity() {
         android.webkit.GeolocationPermissions.Callback? = null
 
     private var pendingGeoOrigin: String? = null
+    private var pendingCustomerLocationStart = false
 
     private val configRefresh = object : Runnable {
         override fun run() {
@@ -563,6 +564,7 @@ class MainActivity : Activity() {
     }
 
     fun requestCustomerLocationPermission() {
+        pendingCustomerLocationStart = true
         ActivityCompat.requestPermissions(
             this,
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
@@ -583,6 +585,16 @@ class MainActivity : Activity() {
         )
 
         imagePicker.onPermissionResult(requestCode, grantResults)
+
+        if (requestCode == 714) {
+            val allowed = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            if (pendingCustomerLocationStart && allowed) {
+                ContextCompat.startForegroundService(this, Intent(this, CustomerLocationService::class.java))
+            } else if (pendingCustomerLocationStart) {
+                Toast.makeText(this, "লোকেশন অনুমতি ছাড়া ট্রিপ লোকেশন চালু হবে না", Toast.LENGTH_LONG).show()
+            }
+            pendingCustomerLocationStart = false
+        }
 
         if (requestCode == 712) {
 
