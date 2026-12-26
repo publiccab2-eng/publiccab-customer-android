@@ -282,7 +282,7 @@ class MainActivity : Activity() {
         loading = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(16, 27, 53))
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(255, 202, 0), Color.rgb(255, 72, 145), Color.rgb(255, 154, 35))).apply { cornerRadius = 0f }
 
             logoView = ImageView(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(
@@ -305,13 +305,31 @@ class MainActivity : Activity() {
                     text = "PUBLIC CAB"
                     gravity = Gravity.CENTER
                     textSize = 30f
-                    setTextColor(Color.WHITE)
+                    setTextColor(Color.rgb(24, 25, 54))
                     setTypeface(
                         null,
                         android.graphics.Typeface.BOLD
                     )
                 }
             )
+
+            addView(TextView(this@MainActivity).apply {
+                text = "কলকাতার নিজের অ্যাপ"
+                gravity = Gravity.CENTER
+                textSize = 25f
+                setTextColor(Color.rgb(20, 24, 55))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(18, 22, 18, 8)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "আপনাদের যাত্রা আমাদের দায়িত্ব"
+                gravity = Gravity.CENTER
+                textSize = 19f
+                setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setShadowLayer(8f, 0f, 2f, Color.rgb(150, 20, 85))
+                setPadding(18, 4, 18, 22)
+            })
 
             addView(
                 ProgressBar(this@MainActivity).apply {
