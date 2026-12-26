@@ -23,7 +23,7 @@ class PublicCabMessagingService:FirebaseMessagingService(){
    manager.createNotificationChannel(NotificationChannel(channel,"Public Cab sound alerts",NotificationManager.IMPORTANCE_HIGH).apply{setSound(sound,attrs);enableVibration(true);vibrationPattern=longArrayOf(0,350,180,350)})
   }
   val pending=packageManager.getLaunchIntentForPackage(packageName)?.let{PendingIntent.getActivity(this,0,it,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)}
-  val n=NotificationCompat.Builder(this,channel).setSmallIcon(applicationInfo.icon).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).setVibrate(longArrayOf(0,350,180,350)).apply{if(pending!=null)setContentIntent(pending)}.build()
+  val n=NotificationCompat.Builder(this,channel).setSmallIcon(applicationInfo.icon).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_EVENT).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setDefaults(NotificationCompat.DEFAULT_ALL).setAutoCancel(true).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).setVibrate(longArrayOf(0,350,180,350)).apply{if(pending!=null)setContentIntent(pending)}.build()
   manager.notify((System.currentTimeMillis()%Int.MAX_VALUE).toInt(),n)
  }
  companion object{const val CHANNEL="public_cab_alerts_v2"}
