@@ -286,10 +286,11 @@ class MainActivity : Activity() {
 
             logoView = ImageView(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    232,
-                    232
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f
                 ).apply {
-                    bottomMargin = 20
+                    setMargins(12, 8, 12, 8)
                 }
 
                 scaleType = ImageView.ScaleType.FIT_CENTER
