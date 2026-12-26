@@ -2,6 +2,10 @@ package online.publiccab.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.LocaleManager
+import android.content.res.Configuration
+import android.os.LocaleList
+import java.util.Locale
 import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -31,7 +35,18 @@ class MainActivity : Activity() {
             web.evaluateJavascript("window.dispatchEvent(new CustomEvent('publiccab:native-location',{detail:{latitude:$lat,longitude:$lng,accuracy:$accuracy}}))",null)
         }
     }
+    override fun attachBaseContext(newBase: Context) {
+        if (Build.VERSION.SDK_INT < 33) {
+            val config = Configuration(newBase.resources.configuration)
+            config.setLocale(Locale("bn", "BD"))
+            super.attachBaseContext(newBase.createConfigurationContext(config))
+        } else super.attachBaseContext(newBase)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val localeManager = getSystemService(LocaleManager::class.java)
+            if (localeManager.applicationLocales.isEmpty) localeManager.applicationLocales = LocaleList.forLanguageTags("bn-BD")
+        }
         super.onCreate(savedInstanceState)
         window.statusBarColor=Color.rgb(16,27,53); window.navigationBarColor=Color.rgb(16,27,53)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -85,7 +100,7 @@ class MainActivity : Activity() {
         loading=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;gravity=android.view.Gravity.CENTER;setBackgroundColor(Color.rgb(16,27,53))
             addView(ImageView(this@MainActivity).apply{setImageResource(R.drawable.driver_classic);layoutParams=LinearLayout.LayoutParams(132,132).apply{bottomMargin=12};scaleType=ImageView.ScaleType.FIT_CENTER})
-            addView(TextView(this@MainActivity).apply{text="CAB";textSize=28f;setTextColor(Color.WHITE);setTypeface(null,1)})
+            addView(TextView(this@MainActivity).apply{text="PUBLIC CAB";gravity=android.view.Gravity.CENTER;textSize=28f;setTextColor(Color.WHITE);setTypeface(null,1)})
             addView(ProgressBar(this@MainActivity).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(Color.rgb(245,196,0))})
             addView(TextView(this@MainActivity).apply{text="SEARCHING...";textSize=13f;setTextColor(Color.rgb(245,196,0));setPadding(0,16,0,0)})
         }
