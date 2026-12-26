@@ -23,12 +23,8 @@ android {
     }
 
     signingConfigs {
-        if (
-            !uploadStoreFile.isNullOrBlank() &&
-            !uploadStorePassword.isNullOrBlank() &&
-            !uploadKeyAlias.isNullOrBlank() &&
-            !uploadKeyPassword.isNullOrBlank()
-        ) {
+        if (!uploadStoreFile.isNullOrBlank() && !uploadStorePassword.isNullOrBlank() &&
+            !uploadKeyAlias.isNullOrBlank() && !uploadKeyPassword.isNullOrBlank()) {
             create("releaseUpload") {
                 storeFile = file(uploadStoreFile)
                 storePassword = uploadStorePassword
@@ -43,20 +39,14 @@ android {
             isDebuggable = true
             isMinifyEnabled = false
         }
-
         release {
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
-
             if (signingConfigs.findByName("releaseUpload") != null) {
                 signingConfig = signingConfigs.getByName("releaseUpload")
             }
-
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
@@ -64,10 +54,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 }
 
 dependencies {
