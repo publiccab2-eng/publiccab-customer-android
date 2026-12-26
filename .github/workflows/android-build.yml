@@ -71,6 +71,25 @@ jobs:
           if [ -z "$SDKMANAGER" ]; then echo "Android sdkmanager not found on runner image"; exit 1; fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Normalize Android logo PNG resources
+        run: |
+          set -euo pipefail
+          if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y imagemagick
+          fi
+          for image in customer/app/src/main/res/drawable-nodpi/customer_brand.png driver/app/src/main/res/drawable-nodpi/driver_brand.png; do
+            if [ -f "$image" ]; then
+              temp_image="$(mktemp --suffix=.png)"
+              if command -v magick >/dev/null 2>&1; then
+                magick "$image" -strip -define png:exclude-chunk=all "PNG32:$temp_image"
+              else
+                convert "$image" -strip -define png:exclude-chunk=all "PNG32:$temp_image"
+              fi
+              mv "$temp_image" "$image"
+              file "$image"
+            fi
+          done
       - name: Verify app source and Firebase config
         working-directory: ${{ matrix.app }}
         run: |
