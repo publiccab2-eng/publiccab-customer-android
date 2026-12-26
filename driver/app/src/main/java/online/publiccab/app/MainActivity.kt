@@ -1,33 +1,104 @@
 package online.publiccab.app
 
+import android.Manifest
 import android.app.Activity
+import android.content.*
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.WebChromeClient
-import android.webkit.WebSettings
-import android.view.ViewGroup
+import android.webkit.*
+import android.widget.*
+import android.graphics.Color
+import android.view.View
+import android.view.WindowManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 
 class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var loading: LinearLayout
+    private val allowedHost = "publiccab.online"
+    private val locationRequest = 710
+    private var pendingLocationStart = false
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var pendingGeoOrigin: String? = null
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != DriverLocationService.ACTION_LOCATION) return
+            val lat=intent.getDoubleExtra("lat",0.0); val lng=intent.getDoubleExtra("lng",0.0); val accuracy=intent.getFloatExtra("accuracy",0f)
+            web.evaluateJavascript("window.dispatchEvent(new CustomEvent('publiccab:native-location',{detail:{latitude:$lat,longitude:$lng,accuracy:$accuracy}}))",null)
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val web = WebView(this)
-        web.layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        web.settings.cacheMode = WebSettings.LOAD_DEFAULT
-        web.webViewClient = WebViewClient()
-        web.webChromeClient = WebChromeClient()
-        web.loadUrl("https://publiccab.online/driver")
-        setContentView(web)
+        window.statusBarColor=Color.rgb(16,27,53); window.navigationBarColor=Color.rgb(16,27,53)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        WebView.setWebContentsDebuggingEnabled(false)
+        buildScreen()
+        val filter=IntentFilter(DriverLocationService.ACTION_LOCATION)
+        if(Build.VERSION.SDK_INT>=33) registerReceiver(receiver,filter,RECEIVER_NOT_EXPORTED) else registerReceiver(receiver,filter)
+        if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+            ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.POST_NOTIFICATIONS),711)
+        web.loadUrl("https://$allowedHost/")
     }
-
-    @Deprecated("Deprecated in Android")
-    override fun onBackPressed() {
-        val view = (window.decorView as? ViewGroup)?.getChildAt(0)
-        if (view is WebView && view.canGoBack()) view.goBack() else super.onBackPressed()
+    private fun buildScreen() {
+        val root=FrameLayout(this)
+        web=WebView(this).apply {
+            setBackgroundColor(Color.WHITE); settings.javaScriptEnabled=true; settings.domStorageEnabled=true; settings.databaseEnabled=true
+            settings.mediaPlaybackRequiresUserGesture=true; settings.javaScriptCanOpenWindowsAutomatically=false; settings.setSupportMultipleWindows(false)
+            settings.allowFileAccess=false; settings.allowContentAccess=false; settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+        CookieManager.getInstance().setAcceptCookie(true); CookieManager.getInstance().setAcceptThirdPartyCookies(web,false)
+        web.addJavascriptInterface(PublicCabBridge(this),"PublicCabNative")
+        web.webViewClient=object:WebViewClient(){
+            override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
+                val u=request.url
+                if(u.scheme=="https"&&(u.host==allowedHost||u.host?.endsWith(".$allowedHost")==true)) return false
+                if(u.scheme=="https"||u.scheme=="mailto"||u.scheme=="tel") try{startActivity(Intent(Intent.ACTION_VIEW,u))}catch(_:Exception){}
+                return true
+            }
+            override fun onPageStarted(view:WebView?,url:String?,favicon:android.graphics.Bitmap?){loading.visibility=View.VISIBLE}
+            override fun onPageFinished(view:WebView?,url:String?){loading.visibility=View.GONE}
+        }
+        web.settings.setGeolocationEnabled(true)
+        web.webChromeClient=object:WebChromeClient(){
+            override fun onPermissionRequest(request:PermissionRequest){request.deny()}
+            override fun onGeolocationPermissionsShowPrompt(origin:String,callback:GeolocationPermissions.Callback){
+                val host=runCatching{Uri.parse(origin).host}.getOrNull()
+                if(host!=allowedHost&&host!="www.$allowedHost"){callback.invoke(origin,false,false);return}
+                val fine=ContextCompat.checkSelfPermission(this@MainActivity,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+                val coarse=ContextCompat.checkSelfPermission(this@MainActivity,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED
+                if(fine||coarse) callback.invoke(origin,true,false) else {
+                    pendingGeoCallback=callback;pendingGeoOrigin=origin
+                    ActivityCompat.requestPermissions(this@MainActivity,arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION),712)
+                }
+            }
+        }
+        root.addView(web,FrameLayout.LayoutParams(-1,-1))
+        loading=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;gravity=android.view.Gravity.CENTER;setBackgroundColor(Color.rgb(16,27,53))
+            addView(ImageView(this@MainActivity).apply{setImageResource(R.drawable.driver_classic);layoutParams=LinearLayout.LayoutParams(132,132).apply{bottomMargin=12};scaleType=ImageView.ScaleType.FIT_CENTER})
+            addView(TextView(this@MainActivity).apply{text="CAB";textSize=28f;setTextColor(Color.WHITE);setTypeface(null,1)})
+            addView(ProgressBar(this@MainActivity).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(Color.rgb(245,196,0))})
+            addView(TextView(this@MainActivity).apply{text="SEARCHING...";textSize=13f;setTextColor(Color.rgb(245,196,0));setPadding(0,16,0,0)})
+        }
+        root.addView(loading,FrameLayout.LayoutParams(-1,-1));setContentView(root)
     }
+    fun startDriverLocation(){
+        if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
+            pendingLocationStart=true;ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION),locationRequest);return
+        }
+        val i=Intent(this,DriverLocationService::class.java)
+        if(Build.VERSION.SDK_INT>=26)ContextCompat.startForegroundService(this,i) else startService(i)
+        web.evaluateJavascript("window.dispatchEvent(new CustomEvent('publiccab:native-location-status',{detail:{active:true}}))",null)
+    }
+    fun stopDriverLocation(){stopService(Intent(this,DriverLocationService::class.java));web.evaluateJavascript("window.dispatchEvent(new CustomEvent('publiccab:native-location-status',{detail:{active:false}}))",null)}
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==712){pendingGeoCallback?.invoke(pendingGeoOrigin?:"https://$allowedHost",grantResults.any{it==PackageManager.PERMISSION_GRANTED},false);pendingGeoCallback=null;pendingGeoOrigin=null}
+        if(requestCode==locationRequest&&pendingLocationStart){pendingLocationStart=false;if(grantResults.any{it==PackageManager.PERMISSION_GRANTED})startDriverLocation() else Toast.makeText(this,"Location permission is required for driver tracking",Toast.LENGTH_LONG).show()}
+    }
+    override fun onDestroy(){try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
+    override fun onBackPressed(){if(::web.isInitialized&&web.canGoBack())web.goBack()else super.onBackPressed()}
 }
