@@ -1,0 +1,38 @@
+{
+  "project_info": {
+    "project_number": "639313474404",
+    "firebase_url": "https://public-service-11054-default-rtdb.firebaseio.com",
+    "project_id": "public-service-11054",
+    "storage_bucket": "public-service-11054.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:639313474404:android:4ad9559573c4217344c071",
+        "android_client_info": { "package_name": "Intex.HTML" }
+      },
+      "oauth_client": [],
+      "api_key": [{ "current_key": "AIzaSyC61wwe_GYTuiKMJwjSl267FCFcbK7lXCg" }],
+      "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:639313474404:android:11a6e7a18b56d36c44c071",
+        "android_client_info": { "package_name": "online.publiccab.customer" }
+      },
+      "oauth_client": [],
+      "api_key": [{ "current_key": "AIzaSyC61wwe_GYTuiKMJwjSl267FCFcbK7lXCg" }],
+      "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:639313474404:android:871cbc62b21f8d6644c071",
+        "android_client_info": { "package_name": "online.publiccab.driver" }
+      },
+      "oauth_client": [],
+      "api_key": [{ "current_key": "AIzaSyC61wwe_GYTuiKMJwjSl267FCFcbK7lXCg" }],
+      "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+    }
+  ],
+  "configuration_version": "1"
+}
