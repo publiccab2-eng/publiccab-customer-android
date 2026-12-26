@@ -288,12 +288,13 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     0,
-                    1f
+                    1.25f
                 ).apply {
-                    setMargins(12, 8, 12, 8)
+                    setMargins(20, 12, 20, 8)
                 }
-
                 scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                setBackgroundColor(Color.TRANSPARENT)
                 setImageResource(R.drawable.customer_brand)
                 visibility = View.VISIBLE
             }
