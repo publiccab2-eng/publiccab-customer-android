@@ -52,9 +52,9 @@ class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
 
     private val refreshEveryMs = 30_000L
-    private val defaultWebsiteUrl = "https://publiccab.online/"
+    private val defaultWebsiteUrl = "https://www.publiccab.online/"
     private val configUrl =
-        "https://publiccab.online/api/app/customer-config"
+        "https://www.publiccab.online/api/app/customer-config"
 
     private val prefs by lazy {
         getSharedPreferences("pc_customer_app_config", MODE_PRIVATE)
