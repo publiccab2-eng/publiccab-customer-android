@@ -16,6 +16,8 @@ import android.os.Bundle
 import android.webkit.*
 import android.widget.*
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.view.View
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
@@ -100,27 +102,47 @@ class MainActivity : Activity() {
         }
         root.addView(web,FrameLayout.LayoutParams(-1,-1))
         loading=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;gravity=android.view.Gravity.CENTER;background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(255,202,0),Color.rgb(255,72,145),Color.rgb(255,154,35)))
+            orientation=LinearLayout.VERTICAL;gravity=android.view.Gravity.CENTER;background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(8,22,52),Color.rgb(16,52,91),Color.rgb(9,25,54)))
             val brandLogo = ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.driver_brand)
+                setImageBitmap(makeCircularLogo(BitmapFactory.decodeResource(resources, R.drawable.driver_brand)))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     0,
-                    1.25f
-                ).apply { setMargins(20, 12, 20, 8) }
+                    1.45f
+                ).apply { setMargins(12, 8, 12, 4) }
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = true
                 setBackgroundColor(Color.TRANSPARENT)
             }
             addView(brandLogo)
             ObjectAnimator.ofPropertyValuesHolder(brandLogo, PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.04f, 0.94f), PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.04f, 0.94f)).apply { duration = 1500L; repeatCount = ObjectAnimator.INFINITE; start() }
-            addView(TextView(this@MainActivity).apply{text="PUBLIC CAB DRIVER";gravity=android.view.Gravity.CENTER;textSize=32f;letterSpacing=0.08f;setTextColor(Color.rgb(24,25,54));setTypeface(null,1);setPadding(24,0,24,8)})
-            addView(TextView(this@MainActivity).apply{text="কলকাতার নিজের অ্যাপ";gravity=android.view.Gravity.CENTER;textSize=26f;setTextColor(Color.rgb(20,24,55));setTypeface(null,1);setPadding(18,18,18,8)})
-            addView(TextView(this@MainActivity).apply{text="আপনাদের যাত্রা আমাদের দায়িত্ব";gravity=android.view.Gravity.CENTER;textSize=20f;setTextColor(Color.WHITE);setTypeface(null,1);setShadowLayer(8f,0f,2f,Color.rgb(150,20,85));setPadding(18,4,18,20)})
-            addView(ProgressBar(this@MainActivity).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(Color.rgb(245,196,0));layoutParams=LinearLayout.LayoutParams(48,48).apply{topMargin=6;bottomMargin=8}})
-            addView(TextView(this@MainActivity).apply{text="লোড হচ্ছে...";gravity=android.view.Gravity.CENTER;textSize=13f;setTextColor(Color.rgb(245,196,0));setPadding(0,16,0,0)})
+            addView(TextView(this@MainActivity).apply{text="PUBLIC CAB DRIVER";gravity=android.view.Gravity.CENTER;textSize=36f;letterSpacing=0.08f;setTextColor(Color.rgb(24,25,54));setTypeface(null,1);setPadding(24,0,24,8)})
+            addView(TextView(this@MainActivity).apply{text="কলকাতার নিজের অ্যাপ";gravity=android.view.Gravity.CENTER;textSize=26f;setTextColor(Color.rgb(20,24,55));setTypeface(null,1);setPadding(18,12,18,4)})
+            addView(TextView(this@MainActivity).apply{text="আপনাদের যাত্রা আমাদের দায়িত্ব";gravity=android.view.Gravity.CENTER;textSize=20f;setTextColor(Color.WHITE);setTypeface(null,1);setShadowLayer(8f,0f,2f,Color.rgb(150,20,85));setPadding(18,2,18,8)})
+            addView(ProgressBar(this@MainActivity).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(Color.rgb(245,196,0));layoutParams=LinearLayout.LayoutParams(48,48).apply{topMargin=4;bottomMargin=4}})
+            addView(TextView(this@MainActivity).apply{text="লোড হচ্ছে...";gravity=android.view.Gravity.CENTER;textSize=13f;setTextColor(Color.rgb(245,196,0));setPadding(0,0,0,10)})
         }
         root.addView(loading,FrameLayout.LayoutParams(-1,-1));setContentView(root)
+    }
+    private fun makeCircularLogo(source: Bitmap?): Bitmap? {
+        if (source == null) return null
+        val size = minOf(source.width, source.height)
+        val left = (source.width - size) / 2
+        val top = (source.height - size) / 2
+        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val radius = size / 2.0
+        val pixels = IntArray(size * size)
+        source.getPixels(pixels, 0, source.width, left, top, size, size)
+        for (y in 0 until size) for (x in 0 until size) {
+            val dx = x + 0.5 - radius
+            val dy = y + 0.5 - radius
+            if (dx * dx + dy * dy > (radius - 2.0) * (radius - 2.0)) {
+                val i = y * size + x
+                pixels[i] = pixels[i] and 0x00FFFFFF
+            }
+        }
+        output.setPixels(pixels, 0, size, 0, 0, size, size)
+        return output
     }
     fun startDriverLocation(){
         if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
