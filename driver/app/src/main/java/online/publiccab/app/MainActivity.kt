@@ -116,7 +116,7 @@ class MainActivity : Activity() {
             ObjectAnimator.ofPropertyValuesHolder(brandLogo, PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.04f, 0.94f), PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.04f, 0.94f)).apply { duration = 1500L; repeatCount = ObjectAnimator.INFINITE; start() }
             addView(TextView(this@MainActivity).apply{text="PUBLIC CAB DRIVER";gravity=android.view.Gravity.CENTER;textSize=32f;letterSpacing=0.08f;setTextColor(Color.rgb(24,25,54));setTypeface(null,1);setPadding(24,0,24,8)})
             addView(TextView(this@MainActivity).apply{text="কলকাতার নিজের অ্যাপ";gravity=android.view.Gravity.CENTER;textSize=26f;setTextColor(Color.rgb(20,24,55));setTypeface(null,1);setPadding(18,18,18,8)})
-            addView(TextView(this@MainActivity).apply{text="আপনাদের যাত্রা আমাদের দায়িত্ব";gravity=android.view.Gravity.CENTER;textSize=19f;setTextColor(Color.WHITE);setTypeface(null,1);setShadowLayer(8f,0f,2f,Color.rgb(150,20,85));setPadding(18,4,18,20)})
+            addView(TextView(this@MainActivity).apply{text="আপনাদের যাত্রা আমাদের দায়িত্ব";gravity=android.view.Gravity.CENTER;textSize=20f;setTextColor(Color.WHITE);setTypeface(null,1);setShadowLayer(8f,0f,2f,Color.rgb(150,20,85));setPadding(18,4,18,20)})
             addView(ProgressBar(this@MainActivity).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(Color.rgb(245,196,0))})
             addView(TextView(this@MainActivity).apply{text="লোড হচ্ছে...";gravity=android.view.Gravity.CENTER;textSize=13f;setTextColor(Color.rgb(245,196,0));setPadding(0,16,0,0)})
         }
