@@ -43,10 +43,6 @@ jobs:
           if [ -z "$SDKMANAGER" ]; then echo "Android sdkmanager not found on runner image"; exit 1; fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
       - name: Verify app source and Firebase config
         working-directory: ${{ matrix.app }}
         run: |
@@ -54,13 +50,22 @@ jobs:
           test -f build.gradle.kts
           test -f app/build.gradle.kts
           test -f app/google-services.json
-      - name: Build debug APK
+          grep -q '"project_id": "public-service-11054"' app/google-services.json
+      - name: Run unit tests and build APK + Play bundle
         working-directory: ${{ matrix.app }}
-        run: gradle --no-daemon --stacktrace assembleDebug
-      - name: Upload APK artifact
+        run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug bundleRelease
+      - name: Verify generated APK and AAB
+        working-directory: ${{ matrix.app }}
+        run: |
+          test -s app/build/outputs/apk/debug/*.apk
+          test -s app/build/outputs/bundle/release/*.aab
+          ls -lh app/build/outputs/apk/debug/*.apk app/build/outputs/bundle/release/*.aab
+      - name: Upload APK and AAB artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Cab-${{ matrix.app }}-debug-apk
-          path: ${{ matrix.app }}/app/build/outputs/apk/debug/*.apk
+          name: PublicCab-${{ matrix.app }}-APK-and-AAB
+          path: |
+            ${{ matrix.app }}/app/build/outputs/apk/debug/*.apk
+            ${{ matrix.app }}/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
