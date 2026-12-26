@@ -306,7 +306,8 @@ class MainActivity : Activity() {
                 TextView(this@MainActivity).apply {
                     text = "PUBLIC CAB"
                     gravity = Gravity.CENTER
-                    textSize = 30f
+                    textSize = 34f
+                    letterSpacing = 0.08f
                     setTextColor(Color.rgb(24, 25, 54))
                     setTypeface(
                         null,
