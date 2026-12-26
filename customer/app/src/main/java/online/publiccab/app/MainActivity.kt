@@ -213,6 +213,8 @@ class MainActivity : Activity() {
 
         webView.settings.setGeolocationEnabled(true)
 
+        webView.addJavascriptInterface(CustomerNativeBridge(this), "PublicCabNative")
+
         webView.webChromeClient = object : WebChromeClient() {
 
             override fun onShowFileChooser(
@@ -558,6 +560,14 @@ class MainActivity : Activity() {
                 // Keep existing branding.
             }
         }
+    }
+
+    fun requestCustomerLocationPermission() {
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            714
+        )
     }
 
     override fun onRequestPermissionsResult(
