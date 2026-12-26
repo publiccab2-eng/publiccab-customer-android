@@ -295,7 +295,7 @@ class MainActivity : Activity() {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = true
                 setBackgroundColor(Color.TRANSPARENT)
-                setImageResource(R.drawable.customer_brand)
+                setImageBitmap(makeCircularLogo(BitmapFactory.decodeResource(resources, R.drawable.customer_brand)))
                 visibility = View.VISIBLE
             }
 
@@ -308,7 +308,7 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     textSize = 36f
                     letterSpacing = 0.08f
-                    setTextColor(Color.rgb(24, 25, 54))
+                    setTextColor(Color.rgb(255, 214, 64))
                     setTypeface(
                         null,
                         android.graphics.Typeface.BOLD
@@ -320,7 +320,7 @@ class MainActivity : Activity() {
                 text = "কলকাতার নিজের অ্যাপ"
                 gravity = Gravity.CENTER
                 textSize = 26f
-                setTextColor(Color.rgb(20, 24, 55))
+                setTextColor(Color.rgb(90, 205, 255))
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(18, 12, 18, 4)
             })
@@ -340,7 +340,7 @@ class MainActivity : Activity() {
                     layoutParams = LinearLayout.LayoutParams(42, 42).apply { topMargin = 4; bottomMargin = 4 }
                 }
             )
-            addView(TextView(this@MainActivity).apply { text = "লোড হচ্ছে..."; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.rgb(255, 205, 55)); setPadding(0, 0, 0, 10) })
+            addView(TextView(this@MainActivity).apply { text = "LOADING..."; gravity = Gravity.CENTER; textSize = 15f; letterSpacing = 0.18f; setTextColor(Color.rgb(255, 214, 64)); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, 0, 0, 24) })
         }
 
         root.addView(
@@ -349,6 +349,23 @@ class MainActivity : Activity() {
         )
 
         setContentView(root)
+    }
+
+    private fun makeCircularLogo(source: android.graphics.Bitmap?): android.graphics.Bitmap? {
+        if (source == null) return null
+        val size = minOf(source.width, source.height)
+        val left = (source.width - size) / 2
+        val top = (source.height - size) / 2
+        val output = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val radius = size / 2.0
+        val pixels = IntArray(size * size)
+        source.getPixels(pixels, 0, source.width, left, top, size, size)
+        for (y in 0 until size) for (x in 0 until size) {
+            val dx = x + 0.5 - radius; val dy = y + 0.5 - radius
+            if (dx * dx + dy * dy > (radius - 1.0) * (radius - 1.0)) pixels[y * size + x] = pixels[y * size + x] and 0x00FFFFFF
+        }
+        output.setPixels(pixels, 0, size, 0, 0, size, size)
+        return output
     }
 
     private fun refreshPublishedConfig(
