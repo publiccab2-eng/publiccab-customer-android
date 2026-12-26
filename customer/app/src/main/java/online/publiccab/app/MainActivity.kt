@@ -327,7 +327,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 text = "আপনাদের যাত্রা আমাদের দায়িত্ব"
                 gravity = Gravity.CENTER
-                textSize = 19f
+                textSize = 20f
                 setTextColor(Color.WHITE)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setShadowLayer(8f, 0f, 2f, Color.rgb(150, 20, 85))
