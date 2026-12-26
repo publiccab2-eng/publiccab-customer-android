@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var loading: LinearLayout
+    private lateinit var imagePicker: NativeImagePicker
     private val allowedHost = "publiccab.online"
     private val locationRequest = 710
     private var pendingLocationStart = false
@@ -35,6 +36,7 @@ class MainActivity : Activity() {
         window.statusBarColor=Color.rgb(16,27,53); window.navigationBarColor=Color.rgb(16,27,53)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         WebView.setWebContentsDebuggingEnabled(false)
+        imagePicker = NativeImagePicker(this)
         buildScreen()
         val filter=IntentFilter(DriverLocationService.ACTION_LOCATION)
         if(Build.VERSION.SDK_INT>=33) registerReceiver(receiver,filter,RECEIVER_NOT_EXPORTED) else registerReceiver(receiver,filter)
@@ -63,6 +65,10 @@ class MainActivity : Activity() {
         }
         web.settings.setGeolocationEnabled(true)
         web.webChromeClient=object:WebChromeClient(){
+            override fun onShowFileChooser(view:WebView?, filePathCallback:ValueCallback<Array<Uri>>?, fileChooserParams:WebChromeClient.FileChooserParams?):Boolean {
+                if(filePathCallback==null)return false
+                return imagePicker.show(web,filePathCallback)
+            }
             override fun onPermissionRequest(request:PermissionRequest){request.deny()}
             override fun onGeolocationPermissionsShowPrompt(origin:String,callback:GeolocationPermissions.Callback){
                 val host=runCatching{Uri.parse(origin).host}.getOrNull()
@@ -96,8 +102,14 @@ class MainActivity : Activity() {
     fun stopDriverLocation(){stopService(Intent(this,DriverLocationService::class.java));web.evaluateJavascript("window.dispatchEvent(new CustomEvent('publiccab:native-location-status',{detail:{active:false}}))",null)}
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        imagePicker.onPermissionResult(requestCode,grantResults)
         if(requestCode==712){pendingGeoCallback?.invoke(pendingGeoOrigin?:"https://$allowedHost",grantResults.any{it==PackageManager.PERMISSION_GRANTED},false);pendingGeoCallback=null;pendingGeoOrigin=null}
         if(requestCode==locationRequest&&pendingLocationStart){pendingLocationStart=false;if(grantResults.any{it==PackageManager.PERMISSION_GRANTED})startDriverLocation() else Toast.makeText(this,"Location permission is required for driver tracking",Toast.LENGTH_LONG).show()}
+    }
+    @Deprecated("Deprecated on newer Android")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        imagePicker.onActivityResult(requestCode,resultCode,data)
     }
     override fun onDestroy(){try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
     override fun onBackPressed(){if(::web.isInitialized&&web.canGoBack())web.goBack()else super.onBackPressed()}
