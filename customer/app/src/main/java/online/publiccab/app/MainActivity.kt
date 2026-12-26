@@ -282,15 +282,15 @@ class MainActivity : Activity() {
         loading = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(255, 202, 0), Color.rgb(255, 72, 145), Color.rgb(255, 154, 35))).apply { cornerRadius = 0f }
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(8, 22, 52), Color.rgb(16, 52, 91), Color.rgb(9, 25, 54))).apply { cornerRadius = 0f }
 
             logoView = ImageView(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     0,
-                    1.25f
+                    1.45f
                 ).apply {
-                    setMargins(20, 12, 20, 8)
+                    setMargins(12, 8, 12, 4)
                 }
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = true
@@ -306,7 +306,7 @@ class MainActivity : Activity() {
                 TextView(this@MainActivity).apply {
                     text = "PUBLIC CAB"
                     gravity = Gravity.CENTER
-                    textSize = 34f
+                    textSize = 36f
                     letterSpacing = 0.08f
                     setTextColor(Color.rgb(24, 25, 54))
                     setTypeface(
@@ -322,7 +322,7 @@ class MainActivity : Activity() {
                 textSize = 26f
                 setTextColor(Color.rgb(20, 24, 55))
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(18, 22, 18, 8)
+                setPadding(18, 12, 18, 4)
             })
             addView(TextView(this@MainActivity).apply {
                 text = "আপনাদের যাত্রা আমাদের দায়িত্ব"
@@ -331,15 +331,18 @@ class MainActivity : Activity() {
                 setTextColor(Color.WHITE)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setShadowLayer(8f, 0f, 2f, Color.rgb(150, 20, 85))
-                setPadding(18, 4, 18, 22)
+                setPadding(18, 2, 18, 8)
             })
 
             addView(
                 ProgressBar(this@MainActivity).apply {
                     indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.rgb(245, 196, 0))
-                    layoutParams = LinearLayout.LayoutParams(48, 48).apply { topMargin = 6; bottomMargin = 24 }
+                    layoutParams = LinearLayout.LayoutParams(42, 42).apply { topMargin = 4; bottomMargin = 4 }
                 }
             )
+        }
+
+            addView(TextView(this@MainActivity).apply { text = "লোড হচ্ছে..."; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.rgb(255, 205, 55)); setPadding(0, 0, 0, 10) })
         }
 
         root.addView(
