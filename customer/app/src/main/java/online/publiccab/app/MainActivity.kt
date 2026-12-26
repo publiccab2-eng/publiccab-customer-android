@@ -3,6 +3,12 @@ package online.publiccab.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.LocaleManager
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
+import java.util.Locale
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -70,7 +76,19 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        if (Build.VERSION.SDK_INT < 33) {
+            val config = Configuration(newBase.resources.configuration)
+            config.setLocale(Locale("bn", "BD"))
+            super.attachBaseContext(newBase.createConfigurationContext(config))
+        } else super.attachBaseContext(newBase)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val localeManager = getSystemService(LocaleManager::class.java)
+            if (localeManager.applicationLocales.isEmpty) localeManager.applicationLocales = LocaleList.forLanguageTags("bn-BD")
+        }
         super.onCreate(savedInstanceState)
 
         window.setSoftInputMode(
