@@ -19,6 +19,8 @@ import android.net.http.SslError
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -275,10 +277,10 @@ class MainActivity : Activity() {
 
             logoView = ImageView(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    104,
-                    104
+                    232,
+                    232
                 ).apply {
-                    bottomMargin = 14
+                    bottomMargin = 20
                 }
 
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -287,11 +289,13 @@ class MainActivity : Activity() {
             }
 
             addView(logoView)
+            ObjectAnimator.ofPropertyValuesHolder(logoView, PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.04f, 0.94f), PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.04f, 0.94f)).apply { duration = 1500L; repeatCount = ObjectAnimator.INFINITE; start() }
 
             addView(
                 TextView(this@MainActivity).apply {
                     text = "PUBLIC CAB"
-                    textSize = 27f
+                    gravity = Gravity.CENTER
+                    textSize = 30f
                     setTextColor(Color.WHITE)
                     setTypeface(
                         null,
