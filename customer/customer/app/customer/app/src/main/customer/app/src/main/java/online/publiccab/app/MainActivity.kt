@@ -1,0 +1,590 @@
+
+package online.publiccab.app
+
+import android.Manifest
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+
+    private lateinit var webView: WebView
+    private lateinit var loading: LinearLayout
+    private lateinit var logoView: ImageView
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+
+    private val refreshEveryMs = 30_000L
+    private val defaultWebsiteUrl = "https://publiccab.online/"
+    private val configUrl =
+        "https://publiccab.online/api/app/customer-config"
+
+    private val prefs by lazy {
+        getSharedPreferences("pc_customer_app_config", MODE_PRIVATE)
+    }
+
+    private var currentWebsiteUrl = ""
+    private var currentConfigVersion = -1L
+    private var configRequestRunning = false
+
+    private var pendingGeoCallback:
+        android.webkit.GeolocationPermissions.Callback? = null
+
+    private var pendingGeoOrigin: String? = null
+
+    private val configRefresh = object : Runnable {
+        override fun run() {
+            refreshPublishedConfig(reloadIfChanged = true)
+            handler.postDelayed(this, refreshEveryMs)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
+
+        window.statusBarColor = Color.rgb(16, 27, 53)
+        window.navigationBarColor = Color.rgb(16, 27, 53)
+
+        WebView.setWebContentsDebuggingEnabled(false)
+
+        buildScreen()
+
+        val cached = safeHttpsUrl(
+            prefs.getString("url", null)
+        ) ?: defaultWebsiteUrl
+
+        currentWebsiteUrl = cached
+        currentConfigVersion = prefs.getLong("version", -1L)
+
+        webView.loadUrl(cached)
+
+        loadCachedLogo()
+        refreshPublishedConfig(reloadIfChanged = true)
+    }
+
+    private fun buildScreen() {
+        val root = FrameLayout(this)
+
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.WHITE)
+
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = false
+            settings.textZoom = 100
+            settings.mediaPlaybackRequiresUserGesture = true
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode =
+                WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+
+        webView.webViewClient = object : WebViewClient() {
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean {
+
+                val uri = request.url
+
+                return when (uri.scheme?.lowercase()) {
+
+                    "https" -> false
+
+                    "tel", "mailto" -> {
+                        try {
+                            startActivity(
+                                Intent(Intent.ACTION_VIEW, uri)
+                            )
+                        } catch (_: Exception) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "এই লিংকটি খোলা যাচ্ছে না",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        true
+                    }
+
+                    else -> true
+                }
+            }
+
+            override fun onPageStarted(
+                view: WebView?,
+                url: String?,
+                favicon: android.graphics.Bitmap?
+            ) {
+                loading.visibility = View.VISIBLE
+            }
+
+            override fun onPageFinished(
+                view: WebView?,
+                url: String?
+            ) {
+                loading.visibility = View.GONE
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                handler?.cancel()
+            }
+        }
+
+        webView.settings.setGeolocationEnabled(true)
+
+        webView.webChromeClient = object : WebChromeClient() {
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String,
+                callback: android.webkit.GeolocationPermissions.Callback
+            ) {
+
+                val host = runCatching {
+                    Uri.parse(origin).host
+                }.getOrNull()
+
+                if (
+                    host != "publiccab.online" &&
+                    host != "www.publiccab.online"
+                ) {
+                    callback.invoke(origin, false, false)
+                    return
+                }
+
+                val fine =
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.ACCESS_FINE_LOCATION
+                    ) == PackageManager.PERMISSION_GRANTED
+
+                val coarse =
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    ) == PackageManager.PERMISSION_GRANTED
+
+                if (fine || coarse) {
+                    callback.invoke(origin, true, false)
+                } else {
+                    pendingGeoCallback = callback
+                    pendingGeoOrigin = origin
+
+                    ActivityCompat.requestPermissions(
+                        this@MainActivity,
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        ),
+                        712
+                    )
+                }
+            }
+        }
+
+        root.addView(
+            webView,
+            FrameLayout.LayoutParams(-1, -1)
+        )
+
+        loading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.rgb(16, 27, 53))
+
+            logoView = ImageView(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    104,
+                    104
+                ).apply {
+                    bottomMargin = 14
+                }
+
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageResource(R.drawable.customer_classic)
+                visibility = View.VISIBLE
+            }
+
+            addView(logoView)
+
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = "PUBLIC CAB"
+                    textSize = 27f
+                    setTextColor(Color.WHITE)
+                    setTypeface(
+                        null,
+                        android.graphics.Typeface.BOLD
+                    )
+                }
+            )
+
+            addView(
+                ProgressBar(this@MainActivity).apply {
+                    indeterminateTintList =
+                        android.content.res.ColorStateList.valueOf(
+                            Color.rgb(245, 196, 0)
+                        )
+                }
+            )
+        }
+
+        root.addView(
+            loading,
+            FrameLayout.LayoutParams(-1, -1)
+        )
+
+        setContentView(root)
+    }
+
+    private fun refreshPublishedConfig(
+        reloadIfChanged: Boolean
+    ) {
+
+        if (
+            configRequestRunning ||
+            isFinishing ||
+            isDestroyed
+        ) return
+
+        configRequestRunning = true
+
+        io.execute {
+
+            var nextUrl: String? = null
+            var nextLogo: String? = null
+            var nextIconVariant = "classic"
+            var nextVersion = -1L
+
+            try {
+                val connection =
+                    URL(configUrl).openConnection() as HttpURLConnection
+
+                connection.apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-cache")
+                }
+
+                try {
+                    if (connection.responseCode in 200..299) {
+
+                        val body =
+                            connection.inputStream
+                                .bufferedReader()
+                                .use { it.readText() }
+
+                        val data = JSONObject(body)
+
+                        if (data.optBoolean("ok", false)) {
+
+                            nextUrl = safeHttpsUrl(
+                                data.optString("url", "")
+                            )
+
+                            nextLogo = safeHttpsUrl(
+                                data.optString("logoUrl", "")
+                            )
+
+                            nextIconVariant =
+                                data.optString(
+                                    "iconVariant",
+                                    "classic"
+                                ).takeIf {
+                                    it in setOf(
+                                        "classic",
+                                        "yellow",
+                                        "midnight"
+                                    )
+                                } ?: "classic"
+
+                            nextVersion =
+                                data.optLong("version", 1L)
+                        }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+
+            } catch (_: Exception) {
+                // Keep the last known-good configuration.
+            }
+
+            runOnUiThread {
+
+                configRequestRunning = false
+
+                if (isFinishing || isDestroyed) {
+                    return@runOnUiThread
+                }
+
+                val acceptedUrl = nextUrl
+
+                if (acceptedUrl != null) {
+
+                    val changed =
+                        acceptedUrl != currentWebsiteUrl
+
+                    currentWebsiteUrl = acceptedUrl
+                    currentConfigVersion = nextVersion
+
+                    prefs.edit()
+                        .putString("url", acceptedUrl)
+                        .putLong("version", nextVersion)
+                        .apply()
+
+                    if (reloadIfChanged && changed) {
+                        webView.loadUrl(acceptedUrl)
+                    }
+                }
+
+                applyLauncherIcon(nextIconVariant)
+
+                if (
+                    !nextLogo.isNullOrBlank() &&
+                    nextLogo != prefs.getString("logo", "")
+                ) {
+                    prefs.edit()
+                        .putString("logo", nextLogo)
+                        .apply()
+
+                    loadLogo(nextLogo!!)
+                }
+            }
+        }
+    }
+
+    private fun applyLauncherIcon(variant: String) {
+
+        val aliases = mapOf(
+            "classic" to ComponentName(
+                this,
+                "$packageName.LauncherClassic"
+            ),
+            "yellow" to ComponentName(
+                this,
+                "$packageName.LauncherYellow"
+            ),
+            "midnight" to ComponentName(
+                this,
+                "$packageName.LauncherMidnight"
+            )
+        )
+
+        val selected =
+            aliases[variant] ?: aliases.getValue("classic")
+
+        try {
+            aliases.values
+                .filter { it != selected }
+                .forEach {
+                    packageManager.setComponentEnabledSetting(
+                        it,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
+                }
+
+            packageManager.setComponentEnabledSetting(
+                selected,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+
+            prefs.edit()
+                .putString("iconVariant", variant)
+                .apply()
+
+        } catch (_: Exception) {
+            // Some launchers may update later.
+        }
+    }
+
+    private fun safeHttpsUrl(value: String?): String? {
+
+        if (value.isNullOrBlank()) return null
+
+        return try {
+            val uri = Uri.parse(value.trim())
+
+            if (
+                uri.scheme == "https" &&
+                !uri.host.isNullOrBlank() &&
+                uri.userInfo == null
+            ) {
+                uri.toString()
+            } else {
+                null
+            }
+
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun loadCachedLogo() {
+
+        val cached = safeHttpsUrl(
+            prefs.getString("logo", null)
+        ) ?: return
+
+        loadLogo(cached)
+    }
+
+    private fun loadLogo(logoUrl: String) {
+
+        io.execute {
+
+            try {
+                val connection =
+                    URL(logoUrl).openConnection() as HttpURLConnection
+
+                connection.apply {
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                }
+
+                val bitmap = try {
+                    connection.inputStream.use {
+                        BitmapFactory.decodeStream(it)
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+
+                if (bitmap != null) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            logoView.setImageBitmap(bitmap)
+                            logoView.visibility = View.VISIBLE
+                        }
+                    }
+                }
+
+            } catch (_: Exception) {
+                // Keep existing branding.
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
+
+        if (requestCode == 712) {
+
+            val allowed = grantResults.any {
+                it == PackageManager.PERMISSION_GRANTED
+            }
+
+            pendingGeoCallback?.invoke(
+                pendingGeoOrigin ?: "https://publiccab.online",
+                allowed,
+                false
+            )
+
+            pendingGeoCallback = null
+            pendingGeoOrigin = null
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        handler.removeCallbacks(configRefresh)
+        refreshPublishedConfig(reloadIfChanged = true)
+        handler.postDelayed(configRefresh, refreshEveryMs)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(configRefresh)
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+
+        if (::webView.isInitialized) {
+            webView.saveState(outState)
+        }
+
+        super.onSaveInstanceState(outState)
+    }
+
+    @Deprecated("Deprecated on newer Android")
+    override fun onBackPressed() {
+
+        if (
+            ::webView.isInitialized &&
+            webView.canGoBack()
+        ) {
+            webView.goBack()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    override fun onDestroy() {
+
+        handler.removeCallbacksAndMessages(null)
+
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.destroy()
+        }
+
+        io.shutdownNow()
+        super.onDestroy()
+    }
+}
