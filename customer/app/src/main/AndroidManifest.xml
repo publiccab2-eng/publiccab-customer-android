@@ -12,7 +12,8 @@
   <activity-alias android:name=".LauncherYellow" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/customer_yellow" android:label="@string/app_name"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
   <activity-alias android:name=".LauncherMidnight" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/customer_midnight" android:label="@string/app_name"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
   <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="public_cab_alerts_v2"/>
-  <service android:name=".PublicCabMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>
+  <service android:name=".CustomerLocationService" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".PublicCabMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>
  <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/></provider>
  </application>
 </manifest>
