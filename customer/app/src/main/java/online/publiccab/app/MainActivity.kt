@@ -340,8 +340,6 @@ class MainActivity : Activity() {
                     layoutParams = LinearLayout.LayoutParams(42, 42).apply { topMargin = 4; bottomMargin = 4 }
                 }
             )
-        }
-
             addView(TextView(this@MainActivity).apply { text = "লোড হচ্ছে..."; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.rgb(255, 205, 55)); setPadding(0, 0, 0, 10) })
         }
 
