@@ -336,10 +336,8 @@ class MainActivity : Activity() {
 
             addView(
                 ProgressBar(this@MainActivity).apply {
-                    indeterminateTintList =
-                        android.content.res.ColorStateList.valueOf(
-                            Color.rgb(245, 196, 0)
-                        )
+                    indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.rgb(245, 196, 0))
+                    layoutParams = LinearLayout.LayoutParams(48, 48).apply { topMargin = 6; bottomMargin = 24 }
                 }
             )
         }
