@@ -102,7 +102,7 @@ class MainActivity : Activity() {
         loading=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;gravity=android.view.Gravity.CENTER;background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(255,202,0),Color.rgb(255,72,145),Color.rgb(255,154,35)))
             val brandLogo = ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.driver_classic)
+                setImageResource(R.drawable.driver_brand)
                 layoutParams = LinearLayout.LayoutParams(232, 232).apply { bottomMargin = 20 }
                 scaleType = ImageView.ScaleType.FIT_CENTER
             }

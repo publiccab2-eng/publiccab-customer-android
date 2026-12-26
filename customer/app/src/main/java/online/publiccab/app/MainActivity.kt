@@ -293,7 +293,7 @@ class MainActivity : Activity() {
                 }
 
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setImageResource(R.drawable.customer_classic)
+                setImageResource(R.drawable.customer_brand)
                 visibility = View.VISIBLE
             }
 
