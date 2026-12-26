@@ -319,7 +319,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 text = "কলকাতার নিজের অ্যাপ"
                 gravity = Gravity.CENTER
-                textSize = 25f
+                textSize = 26f
                 setTextColor(Color.rgb(20, 24, 55))
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(18, 22, 18, 8)
