@@ -40,6 +40,8 @@ jobs:
       - name: Prepare private upload signing key
         env:
           ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
         run: |
           set -euo pipefail
           test -n "$ANDROID_UPLOAD_KEYSTORE_BASE64" || { echo "Missing ANDROID_UPLOAD_KEYSTORE_BASE64 Actions secret"; exit 1; }
@@ -48,6 +50,20 @@ jobs:
           test -s "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
           echo "PC_UPLOAD_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          STORE_PASSWORD="$ANDROID_UPLOAD_STORE_PASSWORD"
+          ALIASES="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" 2>/dev/null | awk -F': ' '/^Alias name: / {print $2}')"
+          ALIAS_COUNT="$(printf '%s\n' "$ALIASES" | sed '/^$/d' | wc -l | tr -d ' ')"
+          CONFIGURED_ALIAS="${ANDROID_UPLOAD_KEY_ALIAS:-}"
+          if [ -n "$CONFIGURED_ALIAS" ] && printf '%s\n' "$ALIASES" | grep -Fxq "$CONFIGURED_ALIAS"; then
+            RESOLVED_ALIAS="$CONFIGURED_ALIAS"
+          elif [ "$ALIAS_COUNT" -eq 1 ]; then
+            RESOLVED_ALIAS="$(printf '%s\n' "$ALIASES" | sed -n '1p')"
+            echo "Configured alias did not match; using the sole alias present in the keystore."
+          else
+            echo "Signing keystore alias is ambiguous or missing; check ANDROID_UPLOAD_KEY_ALIAS."
+            exit 1
+          fi
+          echo "PC_UPLOAD_KEY_ALIAS=$RESOLVED_ALIAS" >> "$GITHUB_ENV"
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME"
@@ -66,7 +82,6 @@ jobs:
       - name: Run unit tests and build signed APK + Play bundle
         working-directory: ${{ matrix.app }}
         env:
-          PC_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           PC_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           PC_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
