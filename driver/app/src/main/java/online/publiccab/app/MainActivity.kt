@@ -106,9 +106,11 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     0,
-                    1f
-                ).apply { setMargins(12, 8, 12, 8) }
+                    1.25f
+                ).apply { setMargins(20, 12, 20, 8) }
                 scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                setBackgroundColor(Color.TRANSPARENT)
             }
             addView(brandLogo)
             ObjectAnimator.ofPropertyValuesHolder(brandLogo, PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.04f, 0.94f), PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.04f, 0.94f)).apply { duration = 1500L; repeatCount = ObjectAnimator.INFINITE; start() }
