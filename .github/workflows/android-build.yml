@@ -32,6 +32,18 @@ jobs:
         run: |
           if [ -f PublicCab_Customer_Android_Source_Upload.zip ]; then unzip -o PublicCab_Customer_Android_Source_Upload.zip -d .; fi
           if [ -f PublicCab_Driver_Android_Source_Upload.zip ]; then unzip -o PublicCab_Driver_Android_Source_Upload.zip -d .; fi
+      - name: Package complete Android project source
+        run: |
+          set -euo pipefail
+          zip -r "$RUNNER_TEMP/PublicCab-Android-Project-Source.zip" README.md customer driver .github \
+            -x '*/build/*' '*/.gradle/*' '*/local.properties' '*/.idea/*'
+      - name: Upload complete Android project source
+        uses: actions/upload-artifact@v4
+        with:
+          name: PublicCab-Android-Project-Source-${{ matrix.app }}
+          path: ${{ runner.temp }}/PublicCab-Android-Project-Source.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
