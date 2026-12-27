@@ -5,11 +5,9 @@ import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.ContentValues
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -24,7 +22,6 @@ import androidx.core.content.ContextCompat
 import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Base64
-import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 class NativeDownloadHandler(private val activity: Activity) {
@@ -46,20 +43,63 @@ class NativeDownloadHandler(private val activity: Activity) {
             (function(){
               if(window.__pcDownloadHookInstalled) return;
               window.__pcDownloadHookInstalled = true;
-              document.addEventListener('click', function(ev){
-                var a = ev.target && ev.target.closest ? ev.target.closest('a[download]') : null;
-                if(!a || !a.href || !a.href.startsWith('blob:')) return;
-                ev.preventDefault();
-                var name = a.getAttribute('download') || 'PublicCab-Download';
-                fetch(a.href).then(function(r){return r.blob();}).then(function(blob){
-                  var reader = new FileReader();
-                  reader.onloadend = function(){
-                    var data = String(reader.result || '').split(',')[1] || '';
-                    if(window.PublicCabDownload) window.PublicCabDownload.saveBase64File(name, blob.type || 'application/octet-stream', data);
-                  };
-                  reader.readAsDataURL(blob);
-                }).catch(function(){});
+
+              function saveBlobUrl(url, name) {
+                if (!url || !(url.indexOf('blob:') === 0 || url.indexOf('data:') === 0)) return false;
+                try {
+                  fetch(url).then(function(response) {
+                    if (!response.ok && url.indexOf('blob:') !== 0) throw new Error('Unable to read file');
+                    return response.blob();
+                  }).then(function(blob) {
+                    var reader = new FileReader();
+                    reader.onloadend = function() {
+                      var result = String(reader.result || '');
+                      var data = result.indexOf(',') >= 0 ? result.substring(result.indexOf(',') + 1) : '';
+                      if (data && window.PublicCabDownload) {
+                        window.PublicCabDownload.saveBase64File(
+                          name || 'PublicCab-Download.pdf',
+                          blob.type || 'application/pdf',
+                          data
+                        );
+                      }
+                    };
+                    reader.readAsDataURL(blob);
+                  }).catch(function() {
+                    if (window.PublicCabDownload) window.PublicCabDownload.reportDownloadError();
+                  });
+                  return true;
+                } catch (_) { return false; }
+              }
+
+              // Intercept the usual PDF pattern: createObjectURL(blob), then anchor.click().
+              var originalAnchorClick = HTMLAnchorElement.prototype.click;
+              HTMLAnchorElement.prototype.click = function() {
+                var href = this.href || this.getAttribute('href') || '';
+                if (saveBlobUrl(href, this.getAttribute('download') || 'PublicCab-Download.pdf')) return;
+                return originalAnchorClick.apply(this, arguments);
+              };
+
+              // Also handle user-tapped blob/data links, whether or not they have download="".
+              document.addEventListener('click', function(event) {
+                var anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+                if (!anchor) return;
+                var href = anchor.href || '';
+                if (href.indexOf('blob:') === 0 || href.indexOf('data:') === 0) {
+                  event.preventDefault();
+                  event.stopImmediatePropagation();
+                  saveBlobUrl(href, anchor.getAttribute('download') || 'PublicCab-Download.pdf');
+                }
               }, true);
+
+              // Some PDF exporters open the generated Blob in a new window instead of using an anchor.
+              var originalWindowOpen = window.open;
+              window.open = function(url) {
+                if (typeof url === 'string' && (url.indexOf('blob:') === 0 || url.indexOf('data:') === 0)) {
+                  saveBlobUrl(url, 'PublicCab-Download.pdf');
+                  return null;
+                }
+                return originalWindowOpen.apply(this, arguments);
+              };
             })();
         """.trimIndent()
         webView.evaluateJavascript(script, null)
@@ -68,8 +108,13 @@ class NativeDownloadHandler(private val activity: Activity) {
     private fun enqueue(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
         try {
             val uri = Uri.parse(url)
+            if (uri.scheme == "blob" || uri.scheme == "data") {
+                // Blob/data URLs are saved by the injected JavaScript bridge, not DownloadManager.
+                Toast.makeText(activity, "ফাইল প্রস্তুত হচ্ছে, একটু অপেক্ষা করুন", Toast.LENGTH_SHORT).show()
+                return
+            }
             if (uri.scheme != "https" && uri.scheme != "http") {
-                Toast.makeText(activity, "এই ফাইলটি ডাউনলোড করা যাচ্ছে না", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "এই ফাইলের লিংকটি সমর্থিত নয়", Toast.LENGTH_SHORT).show()
                 return
             }
             val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
@@ -95,27 +140,44 @@ class NativeDownloadHandler(private val activity: Activity) {
     private inner class BlobDownloadBridge {
         @JavascriptInterface
         fun saveBase64File(fileName: String, mimeType: String, base64: String) {
+            activity.runOnUiThread {
+                Toast.makeText(activity, "ডাউনলোড চলছে…", Toast.LENGTH_SHORT).show()
+            }
             Thread {
+                var savedUri: Uri? = null
                 try {
                     val bytes = Base64.decode(base64, Base64.DEFAULT)
-                    val safeName = fileName.ifBlank { "PublicCab-Download" }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    val safeName = fileName.ifBlank { "PublicCab-Download.pdf" }
+                        .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    val safeMime = mimeType.ifBlank { "application/pdf" }
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                        put(MediaStore.Downloads.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
+                        put(MediaStore.Downloads.MIME_TYPE, safeMime)
                         if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Downloads.IS_PENDING, 1)
                     }
                     val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                    val uri = activity.contentResolver.insert(collection, values) ?: error("Cannot create download")
-                    activity.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Cannot write download")
+                    savedUri = activity.contentResolver.insert(collection, values) ?: error("Cannot create download")
+                    activity.contentResolver.openOutputStream(savedUri!!)?.use { it.write(bytes) }
+                        ?: error("Cannot write download")
                     if (Build.VERSION.SDK_INT >= 29) {
                         val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                        activity.contentResolver.update(uri, done, null, null)
+                        activity.contentResolver.update(savedUri!!, done, null, null)
                     }
-                    activity.runOnUiThread { showCompleted(uri, mimeType, safeName) }
+                    activity.runOnUiThread { showCompleted(savedUri!!, safeMime, safeName) }
                 } catch (_: Exception) {
-                    activity.runOnUiThread { Toast.makeText(activity, "ডাউনলোড সম্পূর্ণ করা যায়নি", Toast.LENGTH_LONG).show() }
+                    savedUri?.let { runCatching { activity.contentResolver.delete(it, null, null) } }
+                    activity.runOnUiThread {
+                        Toast.makeText(activity, "ডাউনলোড সম্পূর্ণ করা যায়নি", Toast.LENGTH_LONG).show()
+                    }
                 }
             }.start()
+        }
+
+        @JavascriptInterface
+        fun reportDownloadError() {
+            activity.runOnUiThread {
+                Toast.makeText(activity, "PDF ফাইল তৈরি করা যায়নি। আবার চেষ্টা করুন।", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -128,7 +190,7 @@ class NativeDownloadHandler(private val activity: Activity) {
     }
 
     private fun showCompleted(uri: Uri, mimeType: String, name: String) {
-        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType.ifBlank { "*/*" })
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val pending = PendingIntent.getActivity(activity, ids.incrementAndGet(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
