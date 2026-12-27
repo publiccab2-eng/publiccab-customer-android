@@ -446,6 +446,11 @@ class MainActivity : Activity() {
 
     private fun showMaintenance() {
         if (!::loading.isInitialized || !::webView.isInitialized) return
+        if (maintenanceMode) {
+            webView.visibility = View.GONE
+            loading.visibility = View.VISIBLE
+            return
+        }
         maintenanceMode = true
         hasLoadedWebsite = false
         webView.stopLoading()
@@ -632,7 +637,7 @@ class MainActivity : Activity() {
             }
 
             pendingGeoCallback?.invoke(
-                pendingGeoOrigin ?: "https://publiccab.online",
+                pendingGeoOrigin ?: currentWebsiteUrl,
                 allowed,
                 false
             )
