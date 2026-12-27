@@ -13,7 +13,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.webkit.*
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 import android.widget.*
 import android.graphics.Color
 import android.graphics.Bitmap
@@ -27,7 +33,21 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var loading: LinearLayout
     private lateinit var imagePicker: NativeImagePicker
-    private val allowedHost = "publiccab.online"
+    private val configUrl = "https://public-service-11054-default-rtdb.firebaseio.com/settings/appLinks/driver.json"
+    private val refreshEveryMs = 10_000L
+    private val handler = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private var configRequestRunning = false
+    private var currentWebsiteUrl = ""
+    private var currentAllowedHost: String? = null
+    private var maintenanceMode = false
+    private var hasLoadedWebsite = false
+    private val configRefresh = object : Runnable {
+        override fun run() {
+            refreshPublishedConfig()
+            handler.postDelayed(this, refreshEveryMs)
+        }
+    }
     private val locationRequest = 710
     private var pendingLocationStart = false
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
@@ -61,11 +81,14 @@ class MainActivity : Activity() {
         if(Build.VERSION.SDK_INT>=33) registerReceiver(receiver,filter,RECEIVER_NOT_EXPORTED) else registerReceiver(receiver,filter)
         if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.POST_NOTIFICATIONS),711)
-        web.loadUrl("https://$allowedHost/")
+        web.visibility = View.GONE
+        loading.visibility = View.VISIBLE
+        refreshPublishedConfig()
     }
     private fun buildScreen() {
         val root=FrameLayout(this)
         web=WebView(this).apply {
+            visibility = View.GONE
             setBackgroundColor(Color.WHITE); settings.javaScriptEnabled=true; settings.domStorageEnabled=true; settings.databaseEnabled=true
             settings.mediaPlaybackRequiresUserGesture=true; settings.javaScriptCanOpenWindowsAutomatically=false; settings.setSupportMultipleWindows(false)
             settings.allowFileAccess=false; settings.allowContentAccess=false; settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -75,12 +98,15 @@ class MainActivity : Activity() {
         web.webViewClient=object:WebViewClient(){
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                 val u=request.url
-                if(u.scheme=="https"&&(u.host==allowedHost||u.host?.endsWith(".$allowedHost")==true)) return false
+                if(u.scheme=="https"&&isAllowedHost(u.host)) return false
                 if(u.scheme=="https"||u.scheme=="mailto"||u.scheme=="tel") try{startActivity(Intent(Intent.ACTION_VIEW,u))}catch(_:Exception){}
                 return true
             }
-            override fun onPageStarted(view:WebView?,url:String?,favicon:android.graphics.Bitmap?){loading.visibility=View.VISIBLE}
-            override fun onPageFinished(view:WebView?,url:String?){loading.visibility=View.GONE}
+            override fun onPageStarted(view:WebView?,url:String?,favicon:android.graphics.Bitmap?){if(!maintenanceMode)loading.visibility=View.VISIBLE}
+            override fun onPageFinished(view:WebView?,url:String?){if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE}}
+            override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){if(request?.isForMainFrame==true)showMaintenance()}
+            override fun onReceivedHttpError(view:WebView?,request:WebResourceRequest?,errorResponse:WebResourceResponse?){if(request?.isForMainFrame==true&&(errorResponse?.statusCode?:200)>=400)showMaintenance()}
+            override fun onReceivedSslError(view:WebView?,handler:SslErrorHandler?,error:SslError?){handler?.cancel();showMaintenance()}
         }
         web.settings.setGeolocationEnabled(true)
         web.webChromeClient=object:WebChromeClient(){
@@ -91,7 +117,7 @@ class MainActivity : Activity() {
             override fun onPermissionRequest(request:PermissionRequest){request.deny()}
             override fun onGeolocationPermissionsShowPrompt(origin:String,callback:GeolocationPermissions.Callback){
                 val host=runCatching{Uri.parse(origin).host}.getOrNull()
-                if(host!=allowedHost&&host!="www.$allowedHost"){callback.invoke(origin,false,false);return}
+                if(!isAllowedHost(host)){callback.invoke(origin,false,false);return}
                 val fine=ContextCompat.checkSelfPermission(this@MainActivity,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
                 val coarse=ContextCompat.checkSelfPermission(this@MainActivity,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED
                 if(fine||coarse) callback.invoke(origin,true,false) else {
@@ -124,6 +150,109 @@ class MainActivity : Activity() {
         }
         root.addView(loading,FrameLayout.LayoutParams(-1,-1));setContentView(root)
     }
+    private fun safeHttpsUrl(value: String?): String? {
+        if (value.isNullOrBlank()) return null
+        return try {
+            val uri = Uri.parse(value.trim())
+            if (uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) uri.toString() else null
+        } catch (_: Exception) { null }
+    }
+
+    private fun isAllowedHost(host: String?): Boolean {
+        val configured = currentAllowedHost ?: return false
+        val candidate = host?.lowercase() ?: return false
+        return candidate == configured || candidate.endsWith(".$configured")
+    }
+
+    private fun refreshPublishedConfig() {
+        if (configRequestRunning || isFinishing || isDestroyed) return
+        configRequestRunning = true
+        io.execute {
+            var acceptedUrl: String? = null
+            try {
+                val connection = URL(configUrl).openConnection() as HttpURLConnection
+                connection.apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-cache")
+                }
+                try {
+                    if (connection.responseCode in 200..299) {
+                        val body = connection.inputStream.bufferedReader().use { it.readText() }.trim()
+                        if (body.isNotEmpty() && body != "null") {
+                            val data = JSONObject(body)
+                            if (data.optBoolean("enabled", false)) acceptedUrl = safeHttpsUrl(data.optString("url", ""))
+                        }
+                    }
+                } finally { connection.disconnect() }
+            } catch (_: Exception) {
+                // Never open a cached or hard-coded website when config is unavailable.
+            }
+            runOnUiThread {
+                configRequestRunning = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val next = acceptedUrl
+                if (next.isNullOrBlank()) {
+                    currentWebsiteUrl = ""
+                    currentAllowedHost = null
+                    hasLoadedWebsite = false
+                    showMaintenance()
+                    return@runOnUiThread
+                }
+                val host = Uri.parse(next).host?.lowercase()
+                if (host.isNullOrBlank()) { showMaintenance(); return@runOnUiThread }
+                val changed = next != currentWebsiteUrl
+                currentWebsiteUrl = next
+                currentAllowedHost = host
+                maintenanceMode = false
+                loading.visibility = View.GONE
+                web.visibility = View.VISIBLE
+                if (changed || !hasLoadedWebsite) {
+                    hasLoadedWebsite = true
+                    web.loadUrl(next)
+                }
+            }
+        }
+    }
+
+    private fun showMaintenance() {
+        if (!::loading.isInitialized || !::web.isInitialized) return
+        maintenanceMode = true
+        hasLoadedWebsite = false
+        web.stopLoading()
+        web.visibility = View.GONE
+        loading.removeAllViews()
+        loading.visibility = View.VISIBLE
+        loading.addView(ImageView(this).apply {
+            setImageBitmap(makeCircularLogo(BitmapFactory.decodeResource(resources, R.drawable.driver_brand)))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams(180, 180).apply { bottomMargin = 18 }
+        })
+        loading.addView(TextView(this).apply {
+            text = "PUBLIC CAB DRIVER"; gravity = android.view.Gravity.CENTER; textSize = 29f
+            letterSpacing = 0.06f; setTextColor(Color.rgb(255, 214, 64))
+            setTypeface(null, android.graphics.Typeface.BOLD); setPadding(20, 8, 20, 8)
+        })
+        loading.addView(TextView(this).apply {
+            text = "MAINTENANCE MODE"; gravity = android.view.Gravity.CENTER; textSize = 21f
+            setTextColor(Color.WHITE); setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(20, 18, 20, 8)
+        })
+        loading.addView(TextView(this).apply {
+            text = "Service Not Available"; gravity = android.view.Gravity.CENTER; textSize = 17f
+            setTextColor(Color.rgb(255, 214, 64)); setPadding(20, 4, 20, 8)
+        })
+        loading.addView(TextView(this).apply {
+            text = "Public Cab পরিষেবা সাময়িকভাবে বন্ধ রয়েছে। পরে আবার চেষ্টা করুন।"
+            gravity = android.view.Gravity.CENTER; textSize = 14f; setTextColor(Color.WHITE)
+            setPadding(28, 4, 28, 20)
+        })
+    }
+
     private fun makeCircularLogo(source: Bitmap?): Bitmap? {
         if (source == null) return null
         val size = minOf(source.width, source.height)
@@ -156,7 +285,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         imagePicker.onPermissionResult(requestCode,grantResults)
-        if(requestCode==712){pendingGeoCallback?.invoke(pendingGeoOrigin?:"https://$allowedHost",grantResults.any{it==PackageManager.PERMISSION_GRANTED},false);pendingGeoCallback=null;pendingGeoOrigin=null}
+        if(requestCode==712){pendingGeoCallback?.invoke(pendingGeoOrigin?:currentWebsiteUrl,grantResults.any{it==PackageManager.PERMISSION_GRANTED},false);pendingGeoCallback=null;pendingGeoOrigin=null}
         if(requestCode==locationRequest&&pendingLocationStart){pendingLocationStart=false;if(grantResults.any{it==PackageManager.PERMISSION_GRANTED})startDriverLocation() else Toast.makeText(this,"Location permission is required for driver tracking",Toast.LENGTH_LONG).show()}
     }
     @Deprecated("Deprecated on newer Android")
@@ -164,6 +293,8 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode,resultCode,data)
         imagePicker.onActivityResult(requestCode,resultCode,data)
     }
-    override fun onDestroy(){try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
-    override fun onBackPressed(){if(::web.isInitialized&&web.canGoBack())web.goBack()else super.onBackPressed()}
+    override fun onResume(){super.onResume();handler.removeCallbacks(configRefresh);refreshPublishedConfig();handler.postDelayed(configRefresh,refreshEveryMs)}
+    override fun onPause(){handler.removeCallbacks(configRefresh);super.onPause()}
+    override fun onDestroy(){handler.removeCallbacksAndMessages(null);try{unregisterReceiver(receiver)}catch(_:Exception){};io.shutdownNow();if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
+    override fun onBackPressed(){if(::web.isInitialized&&web.visibility==View.VISIBLE&&web.canGoBack())web.goBack()else super.onBackPressed()}
 }
