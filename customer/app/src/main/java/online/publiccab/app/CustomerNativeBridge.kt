@@ -25,6 +25,11 @@ class CustomerNativeBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun requestNotificationPermission() {
+        activity.runOnUiThread { activity.requestNotificationPermission() }
+    }
+
+    @JavascriptInterface
     fun stopCustomerLocation() {
         activity.runOnUiThread { activity.stopService(Intent(activity, CustomerLocationService::class.java)) }
     }
