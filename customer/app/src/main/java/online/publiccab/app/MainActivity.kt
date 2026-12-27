@@ -72,6 +72,8 @@ class MainActivity : Activity() {
 
     private var pendingGeoOrigin: String? = null
     private var pendingCustomerLocationStart = false
+    private var pendingCameraPermissionRequest: android.webkit.PermissionRequest? = null
+    private val cameraWebPermissionRequestCode = 715
 
     private val configRefresh = object : Runnable {
         override fun run() {
@@ -205,7 +207,7 @@ class MainActivity : Activity() {
                 request: WebResourceRequest?,
                 error: android.webkit.WebResourceError?
             ) {
-                if (request?.isForMainFrame == true) showMaintenance()
+                if (request?.isForMainFrame == true) showInternetError()
             }
 
             override fun onReceivedHttpError(
@@ -215,7 +217,7 @@ class MainActivity : Activity() {
             ) {
                 if (request?.isForMainFrame == true &&
                     (errorResponse?.statusCode ?: 200) >= 400
-                ) showMaintenance()
+                ) showInternetError()
             }
 
             override fun onReceivedSslError(
@@ -224,7 +226,7 @@ class MainActivity : Activity() {
                 error: SslError?
             ) {
                 handler?.cancel()
-                showMaintenance()
+                showInternetError()
             }
         }
 
@@ -233,6 +235,25 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(CustomerNativeBridge(this), "PublicCabNative")
 
         webView.webChromeClient = object : WebChromeClient() {
+
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                val originHost = runCatching { request.origin.host?.lowercase() }.getOrNull()
+                if (!isAllowedHost(originHost) || !request.resources.contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                    request.deny()
+                    return
+                }
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                } else {
+                    pendingCameraPermissionRequest?.deny()
+                    pendingCameraPermissionRequest = request
+                    ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.CAMERA), cameraWebPermissionRequestCode)
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: android.webkit.PermissionRequest) {
+                if (pendingCameraPermissionRequest === request) pendingCameraPermissionRequest = null
+            }
 
             override fun onShowFileChooser(
                 view: WebView?,
@@ -353,7 +374,7 @@ class MainActivity : Activity() {
                     layoutParams = LinearLayout.LayoutParams(42, 42).apply { topMargin = 4; bottomMargin = 4 }
                 }
             )
-            addView(TextView(this@MainActivity).apply { text = "LOADING..."; gravity = Gravity.CENTER; textSize = 15f; letterSpacing = 0.18f; setTextColor(Color.rgb(255, 214, 64)); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, 0, 0, 24) })
+            addView(TextView(this@MainActivity).apply { text = "Loading..."; gravity = Gravity.CENTER; textSize = 15f; letterSpacing = 0.18f; setTextColor(Color.rgb(255, 214, 64)); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, 0, 0, 24) })
         }
 
         root.addView(
@@ -386,6 +407,7 @@ class MainActivity : Activity() {
         configRequestRunning = true
         io.execute {
             var acceptedUrl: String? = null
+            var configResponseReceived = false
             try {
                 val connection = URL(configUrl).openConnection() as HttpURLConnection
                 connection.apply {
@@ -398,6 +420,7 @@ class MainActivity : Activity() {
                 }
                 try {
                     if (connection.responseCode in 200..299) {
+                        configResponseReceived = true
                         val body = connection.inputStream.bufferedReader().use { it.readText() }.trim()
                         if (body.isNotEmpty() && body != "null") {
                             val data = JSONObject(body)
@@ -413,6 +436,10 @@ class MainActivity : Activity() {
             runOnUiThread {
                 configRequestRunning = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!configResponseReceived) {
+                    if (!hasLoadedWebsite || webView.visibility != View.VISIBLE) showInternetError()
+                    return@runOnUiThread
+                }
                 val next = acceptedUrl
                 if (next.isNullOrBlank()) {
                     currentWebsiteUrl = ""
@@ -442,6 +469,23 @@ class MainActivity : Activity() {
         val configured = currentAllowedHost ?: return false
         val candidate = host?.lowercase() ?: return false
         return candidate == configured || candidate.endsWith(".$configured")
+    }
+
+    private fun showInternetError() {
+        if (!::loading.isInitialized || !::webView.isInitialized) return
+        maintenanceMode = false
+        hasLoadedWebsite = false
+        webView.stopLoading()
+        webView.visibility = View.GONE
+        loading.removeAllViews()
+        loading.visibility = View.VISIBLE
+        loading.addView(TextView(this).apply {
+            text = "ইন্টারনেট সংযোগে সমস্যা। অনুগ্রহ করে ইন্টারনেট সংযোগ ঠিক করুন।"
+            gravity = Gravity.CENTER
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            setPadding(28, 20, 28, 20)
+        })
     }
 
     private fun showMaintenance() {
@@ -619,6 +663,16 @@ class MainActivity : Activity() {
         )
 
         imagePicker.onPermissionResult(requestCode, grantResults)
+
+        if (requestCode == cameraWebPermissionRequestCode) {
+            val pending = pendingCameraPermissionRequest
+            pendingCameraPermissionRequest = null
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            val trusted = pending?.let { isAllowedHost(it.origin.host?.lowercase()) } == true
+            if (pending != null && granted && trusted && pending.resources.contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                pending.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+            } else pending?.deny()
+        }
 
         if (requestCode == 714) {
             val allowed = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
