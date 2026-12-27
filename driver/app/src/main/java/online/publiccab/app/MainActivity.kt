@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var loading: LinearLayout
     private lateinit var imagePicker: NativeImagePicker
+    private lateinit var nativeDownloads: NativeDownloadHandler
     private val configUrl = "https://public-service-11054-default-rtdb.firebaseio.com/settings/appLinks/driver.json"
     private val prefs by lazy { getSharedPreferences("pc_driver_app_state", MODE_PRIVATE) }
     private val refreshEveryMs = 10_000L
@@ -81,6 +82,8 @@ class MainActivity : Activity() {
         WebView.setWebContentsDebuggingEnabled(false)
         imagePicker = NativeImagePicker(this)
         buildScreen()
+        nativeDownloads = NativeDownloadHandler(this)
+        nativeDownloads.attach(web)
         val filter=IntentFilter(DriverLocationService.ACTION_LOCATION)
         if(Build.VERSION.SDK_INT>=33) registerReceiver(receiver,filter,RECEIVER_NOT_EXPORTED) else registerReceiver(receiver,filter)
 web.visibility = View.GONE
@@ -109,11 +112,14 @@ web.visibility = View.GONE
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                 val u=request.url
                 if(u.scheme=="https"&&isAllowedHost(u.host)) return false
-                if(u.scheme=="https"||u.scheme=="mailto"||u.scheme=="tel") try{startActivity(Intent(Intent.ACTION_VIEW,u))}catch(_:Exception){}
+                if(u.scheme=="https"||u.scheme=="mailto"||u.scheme=="tel"||u.scheme=="sms"||u.scheme=="whatsapp") try{
+                    val action=when(u.scheme?.lowercase()){ "tel"->Intent.ACTION_DIAL; "sms","mailto"->Intent.ACTION_SENDTO; else->Intent.ACTION_VIEW }
+                    startActivity(Intent(action,u))
+                }catch(_:Exception){Toast.makeText(this@MainActivity,"এই লিংকটি খোলা যাচ্ছে না",Toast.LENGTH_SHORT).show()}
                 return true
             }
             override fun onPageStarted(view:WebView?,url:String?,favicon:android.graphics.Bitmap?){if(!maintenanceMode)loading.visibility=View.VISIBLE}
-            override fun onPageFinished(view:WebView?,url:String?){rememberCurrentPage(url);if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE}}
+            override fun onPageFinished(view:WebView?,url:String?){rememberCurrentPage(url);if(::nativeDownloads.isInitialized)nativeDownloads.injectBlobSupport(web);if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE}}
             override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){if(request?.isForMainFrame==true)showInternetError()}
             override fun onReceivedHttpError(view:WebView?,request:WebResourceRequest?,errorResponse:WebResourceResponse?){if(request?.isForMainFrame==true&&(errorResponse?.statusCode?:200)>=400)showInternetError()}
             override fun onReceivedSslError(view:WebView?,handler:SslErrorHandler?,error:SslError?){handler?.cancel();showInternetError()}

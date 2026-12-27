@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var loading: LinearLayout
     private lateinit var logoView: ImageView
     private lateinit var imagePicker: NativeImagePicker
+    private lateinit var nativeDownloads: NativeDownloadHandler
 
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -107,6 +108,8 @@ window.setSoftInputMode(
 
         imagePicker = NativeImagePicker(this)
         buildScreen()
+        nativeDownloads = NativeDownloadHandler(this)
+        nativeDownloads.attach(webView)
 
         webView.visibility = View.GONE
         loading.visibility = View.VISIBLE
@@ -160,9 +163,12 @@ window.setSoftInputMode(
 
                     "tel", "mailto", "sms", "whatsapp" -> {
                         try {
-                            startActivity(
-                                Intent(Intent.ACTION_VIEW, uri)
-                            )
+                            val action = when (uri.scheme?.lowercase()) {
+                                "tel" -> Intent.ACTION_DIAL
+                                "sms", "mailto" -> Intent.ACTION_SENDTO
+                                else -> Intent.ACTION_VIEW
+                            }
+                            startActivity(Intent(action, uri))
                         } catch (_: Exception) {
                             Toast.makeText(
                                 this@MainActivity,
@@ -190,6 +196,7 @@ window.setSoftInputMode(
                 url: String?
             ) {
                 rememberCurrentPage(url)
+                if (::nativeDownloads.isInitialized) nativeDownloads.injectBlobSupport(webView)
                 if (!maintenanceMode) {
                     loading.visibility = View.GONE
                     webView.visibility = View.VISIBLE
