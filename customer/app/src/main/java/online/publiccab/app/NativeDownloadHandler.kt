@@ -36,7 +36,7 @@ class NativeDownloadHandler(private val activity: Activity) {
     fun attach(webView: WebView) {
         createChannel()
         webView.addJavascriptInterface(BlobDownloadBridge(), "PublicCabDownload")
-        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType ->
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             enqueue(url, userAgent, contentDisposition, mimeType)
         }
     }
