@@ -21,7 +21,16 @@ class DriverLocationService:Service(),LocationListener{
    }else stopSelf()
   }catch(_:Exception){stopSelf()}
  }
- override fun onLocationChanged(location:Location){sendBroadcast(Intent(ACTION_LOCATION).setPackage(packageName).putExtra("lat",location.latitude).putExtra("lng",location.longitude).putExtra("accuracy",location.accuracy))}
+ override fun onLocationChanged(location:Location){
+  getSharedPreferences("pc_driver_app_state",Context.MODE_PRIVATE).edit()
+   .putLong("last_lat_bits",java.lang.Double.doubleToRawLongBits(location.latitude))
+   .putLong("last_lng_bits",java.lang.Double.doubleToRawLongBits(location.longitude))
+   .putFloat("last_accuracy",location.accuracy)
+   .putLong("last_location_at",System.currentTimeMillis())
+   .apply()
+  sendBroadcast(Intent(ACTION_LOCATION).setPackage(packageName).putExtra("lat",location.latitude).putExtra("lng",location.longitude).putExtra("accuracy",location.accuracy))
+ }
+ override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int = START_STICKY
  override fun onBind(intent:Intent?)=null
  override fun onDestroy(){try{manager.removeUpdates(this)}catch(_:Exception){};super.onDestroy()}
  private fun createChannel(){if(Build.VERSION.SDK_INT>=26)(getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(NotificationChannel(CHANNEL,"Driver location",NotificationManager.IMPORTANCE_LOW))}
