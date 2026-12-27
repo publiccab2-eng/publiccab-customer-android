@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ClipData
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.MediaStore
@@ -46,8 +47,10 @@ class NativeImagePicker(private val activity: Activity) {
             val dir = File(activity.cacheDir, "registration-photos").apply { mkdirs() }
             val file = File.createTempFile("publiccab-", ".jpg", dir)
             cameraUri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", file)
+            val outputUri = cameraUri ?: throw IllegalStateException("Camera output URI unavailable")
             val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                putExtra(MediaStore.EXTRA_OUTPUT, cameraUri)
+                putExtra(MediaStore.EXTRA_OUTPUT, outputUri)
+                clipData = ClipData.newUri(activity.contentResolver, "Public Cab photo", outputUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             }
             activity.startActivityForResult(intent, requestPicker)
