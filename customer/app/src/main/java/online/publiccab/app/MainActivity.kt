@@ -96,14 +96,7 @@ class MainActivity : Activity() {
             if (localeManager.applicationLocales.isEmpty) localeManager.applicationLocales = LocaleList.forLanguageTags("bn-BD")
         }
         super.onCreate(savedInstanceState)
-
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 713)
-        }
-
-        window.setSoftInputMode(
+window.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
 
@@ -638,6 +631,14 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
                 // Keep existing branding.
             }
+        }
+    }
+
+    fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 713)
         }
     }
 
