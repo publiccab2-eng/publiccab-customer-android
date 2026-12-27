@@ -328,7 +328,6 @@ web.visibility = View.GONE
             pendingLocationStart=true;ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION),locationRequest);return
         }
         prefs.edit().putBoolean("driver_location_online",true).apply()
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestNotificationPermission()
         val i=Intent(this,DriverLocationService::class.java)
         if(Build.VERSION.SDK_INT>=26)ContextCompat.startForegroundService(this,i) else startService(i)
         web.evaluateJavascript("window.dispatchEvent(new CustomEvent('publiccab:native-location-status',{detail:{active:true}}))",null)
