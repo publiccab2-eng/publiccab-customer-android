@@ -82,9 +82,7 @@ class MainActivity : Activity() {
         buildScreen()
         val filter=IntentFilter(DriverLocationService.ACTION_LOCATION)
         if(Build.VERSION.SDK_INT>=33) registerReceiver(receiver,filter,RECEIVER_NOT_EXPORTED) else registerReceiver(receiver,filter)
-        if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
-            ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.POST_NOTIFICATIONS),711)
-        web.visibility = View.GONE
+web.visibility = View.GONE
         loading.visibility = View.VISIBLE
         refreshPublishedConfig()
     }
@@ -299,6 +297,10 @@ class MainActivity : Activity() {
         }
         output.setPixels(pixels, 0, size, 0, 0, size, size)
         return output
+    }
+    fun requestNotificationPermission(){
+        if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+            ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.POST_NOTIFICATIONS),711)
     }
     fun startDriverLocation(){
         if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
