@@ -11,6 +11,7 @@ import java.util.Locale
 import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -220,6 +221,11 @@ class MainActivity : Activity() {
 
     private fun showMaintenance() {
         if (!::loading.isInitialized || !::web.isInitialized) return
+        if (maintenanceMode) {
+            web.visibility = View.GONE
+            loading.visibility = View.VISIBLE
+            return
+        }
         maintenanceMode = true
         hasLoadedWebsite = false
         web.stopLoading()
