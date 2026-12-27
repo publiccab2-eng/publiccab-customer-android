@@ -53,18 +53,19 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
 
-    private val refreshEveryMs = 30_000L
-    private val defaultWebsiteUrl = "https://www.publiccab.online/"
+    private val refreshEveryMs = 10_000L
     private val configUrl =
-        "https://www.publiccab.online/api/app/customer-config"
+        "https://public-service-11054-default-rtdb.firebaseio.com/settings/appLinks/customer.json"
 
     private val prefs by lazy {
         getSharedPreferences("pc_customer_app_config", MODE_PRIVATE)
     }
 
     private var currentWebsiteUrl = ""
-    private var currentConfigVersion = -1L
+    private var currentAllowedHost: String? = null
     private var configRequestRunning = false
+    private var maintenanceMode = false
+    private var hasLoadedWebsite = false
 
     private var pendingGeoCallback:
         android.webkit.GeolocationPermissions.Callback? = null
@@ -112,15 +113,8 @@ class MainActivity : Activity() {
         imagePicker = NativeImagePicker(this)
         buildScreen()
 
-        val cached = safeHttpsUrl(
-            prefs.getString("url", null)
-        ) ?: defaultWebsiteUrl
-
-        currentWebsiteUrl = cached
-        currentConfigVersion = prefs.getLong("version", -1L)
-
-        webView.loadUrl(cached)
-
+        webView.visibility = View.GONE
+        loading.visibility = View.VISIBLE
         loadCachedLogo()
         refreshPublishedConfig(reloadIfChanged = true)
     }
@@ -159,7 +153,7 @@ class MainActivity : Activity() {
 
                     "https" -> {
                         val host = uri.host?.lowercase()
-                        if (host == "publiccab.online" || host == "www.publiccab.online" || host?.endsWith(".publiccab.online") == true) {
+                        if (isAllowedHost(host)) {
                             false
                         } else {
                             try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) {
@@ -200,7 +194,28 @@ class MainActivity : Activity() {
                 view: WebView?,
                 url: String?
             ) {
-                loading.visibility = View.GONE
+                if (!maintenanceMode) {
+                    loading.visibility = View.GONE
+                    webView.visibility = View.VISIBLE
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true) showMaintenance()
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                if (request?.isForMainFrame == true &&
+                    (errorResponse?.statusCode ?: 200) >= 400
+                ) showMaintenance()
             }
 
             override fun onReceivedSslError(
@@ -209,6 +224,7 @@ class MainActivity : Activity() {
                 error: SslError?
             ) {
                 handler?.cancel()
+                showMaintenance()
             }
         }
 
@@ -236,10 +252,7 @@ class MainActivity : Activity() {
                     Uri.parse(origin).host
                 }.getOrNull()
 
-                if (
-                    host != "publiccab.online" &&
-                    host != "www.publiccab.online"
-                ) {
+                if (!isAllowedHost(host)) {
                     callback.invoke(origin, false, false)
                     return
                 }
@@ -368,123 +381,102 @@ class MainActivity : Activity() {
         return output
     }
 
-    private fun refreshPublishedConfig(
-        reloadIfChanged: Boolean
-    ) {
-
-        if (
-            configRequestRunning ||
-            isFinishing ||
-            isDestroyed
-        ) return
-
+    private fun refreshPublishedConfig(reloadIfChanged: Boolean) {
+        if (configRequestRunning || isFinishing || isDestroyed) return
         configRequestRunning = true
-
         io.execute {
-
-            var nextUrl: String? = null
-            var nextLogo: String? = null
-            var nextIconVariant = "classic"
-            var nextVersion = -1L
-
+            var acceptedUrl: String? = null
             try {
-                val connection =
-                    URL(configUrl).openConnection() as HttpURLConnection
-
+                val connection = URL(configUrl).openConnection() as HttpURLConnection
                 connection.apply {
                     requestMethod = "GET"
                     connectTimeout = 8000
                     readTimeout = 8000
+                    useCaches = false
                     setRequestProperty("Accept", "application/json")
                     setRequestProperty("Cache-Control", "no-cache")
                 }
-
                 try {
                     if (connection.responseCode in 200..299) {
-
-                        val body =
-                            connection.inputStream
-                                .bufferedReader()
-                                .use { it.readText() }
-
-                        val data = JSONObject(body)
-
-                        if (data.optBoolean("ok", false)) {
-
-                            nextUrl = safeHttpsUrl(
-                                data.optString("url", "")
-                            )
-
-                            nextLogo = safeHttpsUrl(
-                                data.optString("logoUrl", "")
-                            )
-
-                            nextIconVariant =
-                                data.optString(
-                                    "iconVariant",
-                                    "classic"
-                                ).takeIf {
-                                    it in setOf(
-                                        "classic",
-                                        "yellow",
-                                        "midnight"
-                                    )
-                                } ?: "classic"
-
-                            nextVersion =
-                                data.optLong("version", 1L)
+                        val body = connection.inputStream.bufferedReader().use { it.readText() }.trim()
+                        if (body.isNotEmpty() && body != "null") {
+                            val data = JSONObject(body)
+                            if (data.optBoolean("enabled", false)) {
+                                acceptedUrl = safeHttpsUrl(data.optString("url", ""))
+                            }
                         }
                     }
-                } finally {
-                    connection.disconnect()
-                }
-
+                } finally { connection.disconnect() }
             } catch (_: Exception) {
-                // Keep the last known-good configuration.
+                // Never fall back to a cached or hard-coded website.
             }
-
             runOnUiThread {
-
                 configRequestRunning = false
-
-                if (isFinishing || isDestroyed) {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val next = acceptedUrl
+                if (next.isNullOrBlank()) {
+                    currentWebsiteUrl = ""
+                    currentAllowedHost = null
+                    hasLoadedWebsite = false
+                    prefs.edit().remove("url").apply()
+                    showMaintenance()
                     return@runOnUiThread
                 }
-
-                val acceptedUrl = nextUrl
-
-                if (acceptedUrl != null) {
-
-                    val changed =
-                        acceptedUrl != currentWebsiteUrl
-
-                    currentWebsiteUrl = acceptedUrl
-                    currentConfigVersion = nextVersion
-
-                    prefs.edit()
-                        .putString("url", acceptedUrl)
-                        .putLong("version", nextVersion)
-                        .apply()
-
-                    if (reloadIfChanged && changed) {
-                        webView.loadUrl(acceptedUrl)
-                    }
-                }
-
-                applyLauncherIcon(nextIconVariant)
-
-                if (
-                    !nextLogo.isNullOrBlank() &&
-                    nextLogo != prefs.getString("logo", "")
-                ) {
-                    prefs.edit()
-                        .putString("logo", nextLogo)
-                        .apply()
-
-                    loadLogo(nextLogo!!)
+                val host = Uri.parse(next).host?.lowercase()
+                if (host.isNullOrBlank()) { showMaintenance(); return@runOnUiThread }
+                val changed = next != currentWebsiteUrl
+                currentWebsiteUrl = next
+                currentAllowedHost = host
+                maintenanceMode = false
+                loading.visibility = View.GONE
+                webView.visibility = View.VISIBLE
+                if (reloadIfChanged && (changed || !hasLoadedWebsite)) {
+                    hasLoadedWebsite = true
+                    webView.loadUrl(next)
                 }
             }
         }
+    }
+
+    private fun isAllowedHost(host: String?): Boolean {
+        val configured = currentAllowedHost ?: return false
+        val candidate = host?.lowercase() ?: return false
+        return candidate == configured || candidate.endsWith(".$configured")
+    }
+
+    private fun showMaintenance() {
+        if (!::loading.isInitialized || !::webView.isInitialized) return
+        maintenanceMode = true
+        hasLoadedWebsite = false
+        webView.stopLoading()
+        webView.visibility = View.GONE
+        loading.removeAllViews()
+        loading.visibility = View.VISIBLE
+        loading.addView(ImageView(this).apply {
+            setImageBitmap(makeCircularLogo(BitmapFactory.decodeResource(resources, R.drawable.customer_brand)))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams(180, 180).apply { bottomMargin = 18 }
+        })
+        loading.addView(TextView(this).apply {
+            text = "PUBLIC CAB"; gravity = Gravity.CENTER; textSize = 30f
+            letterSpacing = 0.08f; setTextColor(Color.rgb(255, 214, 64))
+            setTypeface(null, android.graphics.Typeface.BOLD); setPadding(20, 8, 20, 8)
+        })
+        loading.addView(TextView(this).apply {
+            text = "MAINTENANCE MODE"; gravity = Gravity.CENTER; textSize = 21f
+            setTextColor(Color.WHITE); setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(20, 18, 20, 8)
+        })
+        loading.addView(TextView(this).apply {
+            text = "Service Not Available"; gravity = Gravity.CENTER; textSize = 17f
+            setTextColor(Color.rgb(255, 214, 64)); setPadding(20, 4, 20, 8)
+        })
+        loading.addView(TextView(this).apply {
+            text = "Public Cab পরিষেবা সাময়িকভাবে বন্ধ রয়েছে। পরে আবার চেষ্টা করুন।"
+            gravity = Gravity.CENTER; textSize = 14f; setTextColor(Color.WHITE)
+            setPadding(28, 4, 28, 20)
+        })
     }
 
     private fun applyLauncherIcon(variant: String) {
