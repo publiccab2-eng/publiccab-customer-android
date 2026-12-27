@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var loading: LinearLayout
     private lateinit var imagePicker: NativeImagePicker
     private val configUrl = "https://public-service-11054-default-rtdb.firebaseio.com/settings/appLinks/driver.json"
+    private val prefs by lazy { getSharedPreferences("pc_driver_app_state", MODE_PRIVATE) }
     private val refreshEveryMs = 10_000L
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -85,6 +86,14 @@ class MainActivity : Activity() {
 web.visibility = View.GONE
         loading.visibility = View.VISIBLE
         refreshPublishedConfig()
+        if (prefs.getBoolean("driver_location_online", false)) {
+            val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (fine || coarse) {
+                val serviceIntent = Intent(this, DriverLocationService::class.java)
+                if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(this, serviceIntent) else startService(serviceIntent)
+            } else prefs.edit().putBoolean("driver_location_online", false).apply()
+        }
     }
     private fun buildScreen() {
         val root=FrameLayout(this)
@@ -104,7 +113,7 @@ web.visibility = View.GONE
                 return true
             }
             override fun onPageStarted(view:WebView?,url:String?,favicon:android.graphics.Bitmap?){if(!maintenanceMode)loading.visibility=View.VISIBLE}
-            override fun onPageFinished(view:WebView?,url:String?){if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE}}
+            override fun onPageFinished(view:WebView?,url:String?){rememberCurrentPage(url);if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE}}
             override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){if(request?.isForMainFrame==true)showInternetError()}
             override fun onReceivedHttpError(view:WebView?,request:WebResourceRequest?,errorResponse:WebResourceResponse?){if(request?.isForMainFrame==true&&(errorResponse?.statusCode?:200)>=400)showInternetError()}
             override fun onReceivedSslError(view:WebView?,handler:SslErrorHandler?,error:SslError?){handler?.cancel();showInternetError()}
@@ -172,6 +181,13 @@ web.visibility = View.GONE
         return candidate == configured || candidate.endsWith(".$configured")
     }
 
+    private fun rememberCurrentPage(url: String?) {
+        val candidate = url?.trim().orEmpty()
+        if (candidate.isBlank()) return
+        val uri = runCatching { Uri.parse(candidate) }.getOrNull() ?: return
+        if (uri.scheme == "https" && isAllowedHost(uri.host)) prefs.edit().putString("last_page_url", candidate).apply()
+    }
+
     private fun refreshPublishedConfig() {
         if (configRequestRunning || isFinishing || isDestroyed) return
         configRequestRunning = true
@@ -226,7 +242,12 @@ web.visibility = View.GONE
                 web.visibility = View.VISIBLE
                 if (changed || !hasLoadedWebsite) {
                     hasLoadedWebsite = true
-                    web.loadUrl(next)
+                    val savedPage = prefs.getString("last_page_url", "").orEmpty()
+                    val savedUri = runCatching { Uri.parse(savedPage) }.getOrNull()
+                    val savedHost = savedUri?.host?.lowercase()
+                    val restorePage = if (savedUri?.scheme == "https" && !savedHost.isNullOrBlank() &&
+                        (savedHost == host || savedHost.endsWith(".$host"))) savedPage else next
+                    web.loadUrl(restorePage)
                 }
             }
         }
@@ -306,11 +327,17 @@ web.visibility = View.GONE
         if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
             pendingLocationStart=true;ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION),locationRequest);return
         }
+        prefs.edit().putBoolean("driver_location_online",true).apply()
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestNotificationPermission()
         val i=Intent(this,DriverLocationService::class.java)
         if(Build.VERSION.SDK_INT>=26)ContextCompat.startForegroundService(this,i) else startService(i)
         web.evaluateJavascript("window.dispatchEvent(new CustomEvent('publiccab:native-location-status',{detail:{active:true}}))",null)
     }
-    fun stopDriverLocation(){stopService(Intent(this,DriverLocationService::class.java));web.evaluateJavascript("window.dispatchEvent(new CustomEvent('publiccab:native-location-status',{detail:{active:false}}))",null)}
+    fun stopDriverLocation(){
+        prefs.edit().putBoolean("driver_location_online",false).apply()
+        stopService(Intent(this,DriverLocationService::class.java))
+        if(::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new CustomEvent('publiccab:native-location-status',{detail:{active:false}}))",null)
+    }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         imagePicker.onPermissionResult(requestCode,grantResults)
@@ -329,7 +356,7 @@ web.visibility = View.GONE
         imagePicker.onActivityResult(requestCode,resultCode,data)
     }
     override fun onResume(){super.onResume();handler.removeCallbacks(configRefresh);refreshPublishedConfig();handler.postDelayed(configRefresh,refreshEveryMs)}
-    override fun onPause(){handler.removeCallbacks(configRefresh);super.onPause()}
-    override fun onDestroy(){handler.removeCallbacksAndMessages(null);try{unregisterReceiver(receiver)}catch(_:Exception){};io.shutdownNow();if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
+    override fun onPause(){if(::web.isInitialized)rememberCurrentPage(web.url);handler.removeCallbacks(configRefresh);super.onPause()}
+    override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::web.isInitialized)rememberCurrentPage(web.url);try{unregisterReceiver(receiver)}catch(_:Exception){};io.shutdownNow();if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
     override fun onBackPressed(){if(::web.isInitialized&&web.visibility==View.VISIBLE&&web.canGoBack())web.goBack()else super.onBackPressed()}
 }
