@@ -53,6 +53,8 @@ class MainActivity : Activity() {
     private var pendingLocationStart = false
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
+    private var pendingCameraPermissionRequest: PermissionRequest? = null
+    private val cameraWebPermissionRequestCode = 715
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != DriverLocationService.ACTION_LOCATION) return
@@ -105,9 +107,9 @@ class MainActivity : Activity() {
             }
             override fun onPageStarted(view:WebView?,url:String?,favicon:android.graphics.Bitmap?){if(!maintenanceMode)loading.visibility=View.VISIBLE}
             override fun onPageFinished(view:WebView?,url:String?){if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE}}
-            override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){if(request?.isForMainFrame==true)showMaintenance()}
-            override fun onReceivedHttpError(view:WebView?,request:WebResourceRequest?,errorResponse:WebResourceResponse?){if(request?.isForMainFrame==true&&(errorResponse?.statusCode?:200)>=400)showMaintenance()}
-            override fun onReceivedSslError(view:WebView?,handler:SslErrorHandler?,error:SslError?){handler?.cancel();showMaintenance()}
+            override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){if(request?.isForMainFrame==true)showInternetError()}
+            override fun onReceivedHttpError(view:WebView?,request:WebResourceRequest?,errorResponse:WebResourceResponse?){if(request?.isForMainFrame==true&&(errorResponse?.statusCode?:200)>=400)showInternetError()}
+            override fun onReceivedSslError(view:WebView?,handler:SslErrorHandler?,error:SslError?){handler?.cancel();showInternetError()}
         }
         web.settings.setGeolocationEnabled(true)
         web.webChromeClient=object:WebChromeClient(){
@@ -115,7 +117,13 @@ class MainActivity : Activity() {
                 if(filePathCallback==null)return false
                 return imagePicker.show(web,filePathCallback)
             }
-            override fun onPermissionRequest(request:PermissionRequest){request.deny()}
+            override fun onPermissionRequest(request:PermissionRequest){
+                val originHost=runCatching{request.origin.host?.lowercase()}.getOrNull()
+                if(!isAllowedHost(originHost)||!request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)){request.deny();return}
+                if(ContextCompat.checkSelfPermission(this@MainActivity,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED){request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))}
+                else{pendingCameraPermissionRequest?.deny();pendingCameraPermissionRequest=request;ActivityCompat.requestPermissions(this@MainActivity,arrayOf(Manifest.permission.CAMERA),cameraWebPermissionRequestCode)}
+            }
+            override fun onPermissionRequestCanceled(request:PermissionRequest){if(pendingCameraPermissionRequest===request)pendingCameraPermissionRequest=null}
             override fun onGeolocationPermissionsShowPrompt(origin:String,callback:GeolocationPermissions.Callback){
                 val host=runCatching{Uri.parse(origin).host}.getOrNull()
                 if(!isAllowedHost(host)){callback.invoke(origin,false,false);return}
@@ -145,9 +153,10 @@ class MainActivity : Activity() {
             ObjectAnimator.ofPropertyValuesHolder(brandLogo, PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.04f, 0.94f), PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.04f, 0.94f)).apply { duration = 1500L; repeatCount = ObjectAnimator.INFINITE; start() }
             addView(TextView(this@MainActivity).apply{text="PUBLIC CAB DRIVER";gravity=android.view.Gravity.CENTER;textSize=36f;letterSpacing=0.08f;setTextColor(Color.rgb(255,214,64));setTypeface(null,1);setPadding(24,0,24,8)})
             addView(TextView(this@MainActivity).apply{text="কলকাতার নিজের অ্যাপ";gravity=android.view.Gravity.CENTER;textSize=26f;setTextColor(Color.rgb(90,205,255));setTypeface(null,1);setPadding(18,12,18,4)})
+            addView(TextView(this@MainActivity).apply{text="নিজের ও যাত্রীর নিরাপত্তা আগে—সতর্কভাবে গাড়ি চালান।";gravity=android.view.Gravity.CENTER;textSize=15f;setTextColor(Color.WHITE);setTypeface(null,1);setPadding(20,4,20,6)})
             addView(TextView(this@MainActivity).apply{text="আপনাদের যাত্রা আমাদের দায়িত্ব";gravity=android.view.Gravity.CENTER;textSize=20f;setTextColor(Color.WHITE);setTypeface(null,1);setShadowLayer(8f,0f,2f,Color.rgb(150,20,85));setPadding(18,2,18,8)})
             addView(ProgressBar(this@MainActivity).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(Color.rgb(245,196,0));layoutParams=LinearLayout.LayoutParams(48,48).apply{topMargin=4;bottomMargin=4}})
-            addView(TextView(this@MainActivity).apply{text="LOADING...";gravity=android.view.Gravity.CENTER;textSize=15f;letterSpacing=0.18f;setTextColor(Color.rgb(255,214,64));setTypeface(null,1);setPadding(0,0,0,24)})
+            addView(TextView(this@MainActivity).apply{text="Loading...";gravity=android.view.Gravity.CENTER;textSize=15f;letterSpacing=0.18f;setTextColor(Color.rgb(255,214,64));setTypeface(null,1);setPadding(0,0,0,24)})
         }
         root.addView(loading,FrameLayout.LayoutParams(-1,-1));setContentView(root)
     }
@@ -170,6 +179,7 @@ class MainActivity : Activity() {
         configRequestRunning = true
         io.execute {
             var acceptedUrl: String? = null
+            var configResponseReceived = false
             try {
                 val connection = URL(configUrl).openConnection() as HttpURLConnection
                 connection.apply {
@@ -182,6 +192,7 @@ class MainActivity : Activity() {
                 }
                 try {
                     if (connection.responseCode in 200..299) {
+                        configResponseReceived = true
                         val body = connection.inputStream.bufferedReader().use { it.readText() }.trim()
                         if (body.isNotEmpty() && body != "null") {
                             val data = JSONObject(body)
@@ -195,6 +206,10 @@ class MainActivity : Activity() {
             runOnUiThread {
                 configRequestRunning = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!configResponseReceived) {
+                    if (!hasLoadedWebsite || web.visibility != View.VISIBLE) showInternetError()
+                    return@runOnUiThread
+                }
                 val next = acceptedUrl
                 if (next.isNullOrBlank()) {
                     currentWebsiteUrl = ""
@@ -219,6 +234,12 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showInternetError(){
+        if(!::loading.isInitialized||!::web.isInitialized)return
+        maintenanceMode=false;hasLoadedWebsite=false;web.stopLoading();web.visibility=View.GONE
+        loading.removeAllViews();loading.visibility=View.VISIBLE
+        loading.addView(TextView(this).apply{text="ইন্টারনেট সংযোগে সমস্যা। অনুগ্রহ করে ইন্টারনেট সংযোগ ঠিক করুন।";gravity=android.view.Gravity.CENTER;textSize=17f;setTextColor(Color.WHITE);setPadding(28,20,28,20)})
+    }
     private fun showMaintenance() {
         if (!::loading.isInitialized || !::web.isInitialized) return
         if (maintenanceMode) {
@@ -291,6 +312,12 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         imagePicker.onPermissionResult(requestCode,grantResults)
+        if(requestCode==cameraWebPermissionRequestCode){
+            val pending=pendingCameraPermissionRequest;pendingCameraPermissionRequest=null
+            val granted=grantResults.any{it==PackageManager.PERMISSION_GRANTED}
+            val trusted=pending?.let{isAllowedHost(it.origin.host?.lowercase())}==true
+            if(pending!=null&&granted&&trusted&&pending.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE))pending.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else pending?.deny()
+        }
         if(requestCode==712){pendingGeoCallback?.invoke(pendingGeoOrigin?:currentWebsiteUrl,grantResults.any{it==PackageManager.PERMISSION_GRANTED},false);pendingGeoCallback=null;pendingGeoOrigin=null}
         if(requestCode==locationRequest&&pendingLocationStart){pendingLocationStart=false;if(grantResults.any{it==PackageManager.PERMISSION_GRANTED})startDriverLocation() else Toast.makeText(this,"Location permission is required for driver tracking",Toast.LENGTH_LONG).show()}
     }
