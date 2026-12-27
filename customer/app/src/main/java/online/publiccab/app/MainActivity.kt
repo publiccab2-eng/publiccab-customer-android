@@ -189,6 +189,7 @@ window.setSoftInputMode(
                 view: WebView?,
                 url: String?
             ) {
+                rememberCurrentPage(url)
                 if (!maintenanceMode) {
                     loading.visibility = View.GONE
                     webView.visibility = View.VISIBLE
@@ -452,7 +453,12 @@ window.setSoftInputMode(
                 webView.visibility = View.VISIBLE
                 if (reloadIfChanged && (changed || !hasLoadedWebsite)) {
                     hasLoadedWebsite = true
-                    webView.loadUrl(next)
+                    val savedPage = prefs.getString("last_page_url", "").orEmpty()
+                    val savedUri = runCatching { Uri.parse(savedPage) }.getOrNull()
+                    val savedHost = savedUri?.host?.lowercase()
+                    val restorePage = if (savedUri?.scheme == "https" && !savedHost.isNullOrBlank() &&
+                        (savedHost == host || savedHost.endsWith(".$host"))) savedPage else next
+                    webView.loadUrl(restorePage)
                 }
             }
         }
@@ -462,6 +468,15 @@ window.setSoftInputMode(
         val configured = currentAllowedHost ?: return false
         val candidate = host?.lowercase() ?: return false
         return candidate == configured || candidate.endsWith(".$configured")
+    }
+
+    private fun rememberCurrentPage(url: String?) {
+        val candidate = url?.trim().orEmpty()
+        if (candidate.isBlank()) return
+        val uri = runCatching { Uri.parse(candidate) }.getOrNull() ?: return
+        if (uri.scheme == "https" && isAllowedHost(uri.host)) {
+            prefs.edit().putString("last_page_url", candidate).apply()
+        }
     }
 
     private fun showInternetError() {
@@ -718,6 +733,7 @@ window.setSoftInputMode(
 
     override fun onPause() {
         handler.removeCallbacks(configRefresh)
+        if (::webView.isInitialized) rememberCurrentPage(webView.url)
         super.onPause()
     }
 
@@ -748,6 +764,7 @@ window.setSoftInputMode(
         handler.removeCallbacksAndMessages(null)
 
         if (::webView.isInitialized) {
+            rememberCurrentPage(webView.url)
             webView.stopLoading()
             webView.destroy()
         }
