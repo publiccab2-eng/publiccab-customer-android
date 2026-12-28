@@ -2,7 +2,7 @@ name: Public Cab Android Build (Customer + Driver)
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/native-download-call-sms-support]
+    branches: [main, fix/native-download-call-sms-support, fix/app-back-navigation-lifecycle]
     paths:
       - 'driver/**'
       - 'customer/**'
