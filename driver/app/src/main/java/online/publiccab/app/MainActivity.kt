@@ -180,7 +180,7 @@ web.visibility = View.GONE
         if (value.isNullOrBlank()) return null
         return try {
             val uri = Uri.parse(value.trim())
-            if (uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) uri.toString() else null
+            if (uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && (uri.port == -1 || uri.port == 443) && uri.encodedPath?.contains("\\\\") != true) uri.toString() else null
         } catch (_: Exception) { null }
     }
 
