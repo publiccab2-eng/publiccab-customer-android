@@ -477,7 +477,7 @@ window.setSoftInputMode(
     private fun isAllowedHost(host: String?): Boolean {
         val configured = currentAllowedHost ?: return false
         val candidate = host?.lowercase() ?: return false
-        return candidate == configured || candidate.endsWith(".$configured")
+        return candidate == configured
     }
 
 
@@ -599,7 +599,9 @@ window.setSoftInputMode(
             if (
                 uri.scheme == "https" &&
                 !uri.host.isNullOrBlank() &&
-                uri.userInfo == null
+                uri.userInfo == null &&
+                (uri.port == -1 || uri.port == 443) &&
+                uri.encodedPath?.contains("\\\\") != true
             ) {
                 uri.toString()
             } else {
