@@ -215,13 +215,6 @@ web.visibility = View.GONE
         return candidate == configured || candidate.endsWith(".$configured")
     }
 
-    private fun rememberCurrentPage(url: String?) {
-        val candidate = url?.trim().orEmpty()
-        if (candidate.isBlank()) return
-        val uri = runCatching { Uri.parse(candidate) }.getOrNull() ?: return
-        if (uri.scheme == "https" && isAllowedHost(uri.host)) prefs.edit().putString("last_page_url", candidate).apply()
-    }
-
     private fun refreshPublishedConfig() {
         if (configRequestRunning || isFinishing || isDestroyed) return
         configRequestRunning = true
@@ -276,12 +269,14 @@ web.visibility = View.GONE
                 web.visibility = View.VISIBLE
                 if (changed || !hasLoadedWebsite) {
                     hasLoadedWebsite = true
-                    val savedPage = prefs.getString("last_page_url", "").orEmpty()
-                    val savedUri = runCatching { Uri.parse(savedPage) }.getOrNull()
-                    val savedHost = savedUri?.host?.lowercase()
-                    val restorePage = if (savedUri?.scheme == "https" && !savedHost.isNullOrBlank() &&
-                        (savedHost == host || savedHost.endsWith(".$host"))) savedPage else next
-                    web.loadUrl(restorePage)
+                    val savedState = pendingWebViewState
+                    pendingWebViewState = null
+                    val restored = savedState?.let { web.restoreState(it) != null } == true
+                    if (!restored || !isAllowedHost(Uri.parse(web.url ?: "").host)) {
+                        web.clearHistory()
+                        web.loadUrl(next)
+                    }
+                    updateBackButton()
                 }
             }
         }
@@ -389,7 +384,7 @@ web.visibility = View.GONE
         imagePicker.onActivityResult(requestCode,resultCode,data)
     }
     override fun onResume(){super.onResume();handler.removeCallbacks(configRefresh);refreshPublishedConfig();handler.postDelayed(configRefresh,refreshEveryMs)}
-    override fun onPause(){if(::web.isInitialized)rememberCurrentPage(web.url);handler.removeCallbacks(configRefresh);super.onPause()}
-    override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::web.isInitialized)rememberCurrentPage(web.url);try{unregisterReceiver(receiver)}catch(_:Exception){};io.shutdownNow();if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
+    override fun onPause(){handler.removeCallbacks(configRefresh);super.onPause()}
+    override fun onDestroy(){handler.removeCallbacksAndMessages(null);try{unregisterReceiver(receiver)}catch(_:Exception){};io.shutdownNow();if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
     override fun onBackPressed(){if(::web.isInitialized&&web.visibility==View.VISIBLE&&web.canGoBack())web.goBack()else super.onBackPressed()}
 }
