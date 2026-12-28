@@ -46,6 +46,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    private lateinit var backButton: TextView
     private lateinit var loading: LinearLayout
     private lateinit var logoView: ImageView
     private lateinit var imagePicker: NativeImagePicker
@@ -67,6 +68,7 @@ class MainActivity : Activity() {
     private var configRequestRunning = false
     private var maintenanceMode = false
     private var hasLoadedWebsite = false
+    private var pendingWebViewState: Bundle? = null
 
     private var pendingGeoCallback:
         android.webkit.GeolocationPermissions.Callback? = null
@@ -97,6 +99,7 @@ class MainActivity : Activity() {
             if (localeManager.applicationLocales.isEmpty) localeManager.applicationLocales = LocaleList.forLanguageTags("bn-BD")
         }
         super.onCreate(savedInstanceState)
+        pendingWebViewState = savedInstanceState?.getBundle("public_cab_webview_state")
 window.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
@@ -195,7 +198,7 @@ window.setSoftInputMode(
                 view: WebView?,
                 url: String?
             ) {
-                rememberCurrentPage(url)
+                updateBackButton()
                 if (::nativeDownloads.isInitialized) nativeDownloads.injectBlobSupport(webView)
                 if (!maintenanceMode) {
                     loading.visibility = View.GONE
@@ -383,6 +386,31 @@ window.setSoftInputMode(
             FrameLayout.LayoutParams(-1, -1)
         )
 
+        backButton = TextView(this).apply {
+            text = "← Back"
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(16, 8, 16, 8)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(16, 35, 61))
+                cornerRadius = 28f
+                setStroke(2, Color.rgb(245, 196, 0))
+            }
+            elevation = 12f
+            visibility = View.GONE
+            setOnClickListener { navigateBack() }
+        }
+        root.addView(backButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.START
+        ).apply {
+            val margin = (12 * resources.displayMetrics.density).toInt()
+            setMargins(margin, margin, 0, 0)
+        })
+
         setContentView(root)
     }
 
@@ -460,12 +488,14 @@ window.setSoftInputMode(
                 webView.visibility = View.VISIBLE
                 if (reloadIfChanged && (changed || !hasLoadedWebsite)) {
                     hasLoadedWebsite = true
-                    val savedPage = prefs.getString("last_page_url", "").orEmpty()
-                    val savedUri = runCatching { Uri.parse(savedPage) }.getOrNull()
-                    val savedHost = savedUri?.host?.lowercase()
-                    val restorePage = if (savedUri?.scheme == "https" && !savedHost.isNullOrBlank() &&
-                        (savedHost == host || savedHost.endsWith(".$host"))) savedPage else next
-                    webView.loadUrl(restorePage)
+                    val savedState = pendingWebViewState
+                    pendingWebViewState = null
+                    val restored = savedState?.let { webView.restoreState(it) != null } == true
+                    if (!restored || !isAllowedHost(Uri.parse(webView.url ?: "").host)) {
+                        webView.clearHistory()
+                        webView.loadUrl(next)
+                    }
+                    updateBackButton()
                 }
             }
         }
@@ -477,13 +507,15 @@ window.setSoftInputMode(
         return candidate == configured || candidate.endsWith(".$configured")
     }
 
-    private fun rememberCurrentPage(url: String?) {
-        val candidate = url?.trim().orEmpty()
-        if (candidate.isBlank()) return
-        val uri = runCatching { Uri.parse(candidate) }.getOrNull() ?: return
-        if (uri.scheme == "https" && isAllowedHost(uri.host)) {
-            prefs.edit().putString("last_page_url", candidate).apply()
-        }
+    private fun updateBackButton() {
+        if (!::backButton.isInitialized || !::webView.isInitialized) return
+        backButton.visibility = if (webView.visibility == View.VISIBLE && webView.canGoBack()) View.VISIBLE else View.GONE
+    }
+
+    private fun navigateBack() {
+        if (!::webView.isInitialized || webView.visibility != View.VISIBLE) return
+        if (webView.canGoBack()) webView.goBack()
+        updateBackButton()
     }
 
     private fun showInternetError() {
@@ -740,27 +772,24 @@ window.setSoftInputMode(
 
     override fun onPause() {
         handler.removeCallbacks(configRefresh)
-        if (::webView.isInitialized) rememberCurrentPage(webView.url)
         super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
 
-        if (::webView.isInitialized) {
-            webView.saveState(outState)
+        if (::webView.isInitialized && webView.url != null) {
+            val webState = Bundle()
+            webView.saveState(webState)
+            outState.putBundle("public_cab_webview_state", webState)
         }
-
         super.onSaveInstanceState(outState)
     }
 
     @Deprecated("Deprecated on newer Android")
     override fun onBackPressed() {
 
-        if (
-            ::webView.isInitialized &&
-            webView.canGoBack()
-        ) {
-            webView.goBack()
+        if (::webView.isInitialized && webView.visibility == View.VISIBLE && webView.canGoBack()) {
+            navigateBack()
         } else {
             super.onBackPressed()
         }
@@ -771,7 +800,6 @@ window.setSoftInputMode(
         handler.removeCallbacksAndMessages(null)
 
         if (::webView.isInitialized) {
-            rememberCurrentPage(webView.url)
             webView.stopLoading()
             webView.destroy()
         }
