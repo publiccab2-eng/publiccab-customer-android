@@ -32,7 +32,6 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
-    private lateinit var backButton: TextView
     private lateinit var loading: LinearLayout
     private lateinit var imagePicker: NativeImagePicker
     private lateinit var nativeDownloads: NativeDownloadHandler
@@ -122,7 +121,7 @@ web.visibility = View.GONE
                 return true
             }
             override fun onPageStarted(view:WebView?,url:String?,favicon:android.graphics.Bitmap?){if(!maintenanceMode)loading.visibility=View.VISIBLE}
-            override fun onPageFinished(view:WebView?,url:String?){if(::nativeDownloads.isInitialized)nativeDownloads.injectBlobSupport(web);if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE};updateBackButton()}
+            override fun onPageFinished(view:WebView?,url:String?){if(::nativeDownloads.isInitialized)nativeDownloads.injectBlobSupport(web);if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE}}
             override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){if(request?.isForMainFrame==true)showInternetError()}
             override fun onReceivedHttpError(view:WebView?,request:WebResourceRequest?,errorResponse:WebResourceResponse?){if(request?.isForMainFrame==true&&(errorResponse?.statusCode?:200)>=400)showInternetError()}
             override fun onReceivedSslError(view:WebView?,handler:SslErrorHandler?,error:SslError?){handler?.cancel();showInternetError()}
@@ -175,30 +174,6 @@ web.visibility = View.GONE
             addView(TextView(this@MainActivity).apply{text="Loading...";gravity=android.view.Gravity.CENTER;textSize=15f;letterSpacing=0.18f;setTextColor(Color.rgb(255,214,64));setTypeface(null,1);setPadding(0,0,0,24)})
         }
         root.addView(loading,FrameLayout.LayoutParams(-1,-1))
-        backButton = TextView(this).apply {
-            text = "← Back"
-            textSize = 14f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = android.view.Gravity.CENTER
-            setPadding(16, 8, 16, 8)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(16, 35, 61))
-                cornerRadius = 28f
-                setStroke(2, Color.rgb(245, 196, 0))
-            }
-            elevation = 12f
-            visibility = View.GONE
-            setOnClickListener { navigateBack() }
-        }
-        root.addView(backButton, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            android.view.Gravity.TOP or android.view.Gravity.START
-        ).apply {
-            val margin = (12 * resources.displayMetrics.density).toInt()
-            setMargins(margin, margin, 0, 0)
-        })
         setContentView(root)
     }
     private fun safeHttpsUrl(value: String?): String? {
@@ -276,7 +251,6 @@ web.visibility = View.GONE
                         web.clearHistory()
                         web.loadUrl(next)
                     }
-                    updateBackButton()
                 }
             }
         }
@@ -394,14 +368,9 @@ web.visibility = View.GONE
         }
         super.onSaveInstanceState(outState)
     }
-    private fun updateBackButton() {
-        if (!::backButton.isInitialized || !::web.isInitialized) return
-        backButton.visibility = if (web.visibility == View.VISIBLE && web.canGoBack()) View.VISIBLE else View.GONE
-    }
     private fun navigateBack() {
         if (!::web.isInitialized || web.visibility != View.VISIBLE) return
         if (web.canGoBack()) web.goBack()
-        updateBackButton()
     }
     override fun onBackPressed(){if(::web.isInitialized&&web.visibility==View.VISIBLE&&web.canGoBack())navigateBack()else super.onBackPressed()}
 }
