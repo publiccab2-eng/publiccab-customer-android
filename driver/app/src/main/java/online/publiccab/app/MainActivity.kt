@@ -122,7 +122,7 @@ web.visibility = View.GONE
                 return true
             }
             override fun onPageStarted(view:WebView?,url:String?,favicon:android.graphics.Bitmap?){if(!maintenanceMode)loading.visibility=View.VISIBLE}
-            override fun onPageFinished(view:WebView?,url:String?){rememberCurrentPage(url);if(::nativeDownloads.isInitialized)nativeDownloads.injectBlobSupport(web);if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE}}
+            override fun onPageFinished(view:WebView?,url:String?){if(::nativeDownloads.isInitialized)nativeDownloads.injectBlobSupport(web);if(!maintenanceMode){loading.visibility=View.GONE;web.visibility=View.VISIBLE};updateBackButton()}
             override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){if(request?.isForMainFrame==true)showInternetError()}
             override fun onReceivedHttpError(view:WebView?,request:WebResourceRequest?,errorResponse:WebResourceResponse?){if(request?.isForMainFrame==true&&(errorResponse?.statusCode?:200)>=400)showInternetError()}
             override fun onReceivedSslError(view:WebView?,handler:SslErrorHandler?,error:SslError?){handler?.cancel();showInternetError()}
@@ -174,7 +174,32 @@ web.visibility = View.GONE
             addView(ProgressBar(this@MainActivity).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(Color.rgb(245,196,0));layoutParams=LinearLayout.LayoutParams(48,48).apply{topMargin=4;bottomMargin=4}})
             addView(TextView(this@MainActivity).apply{text="Loading...";gravity=android.view.Gravity.CENTER;textSize=15f;letterSpacing=0.18f;setTextColor(Color.rgb(255,214,64));setTypeface(null,1);setPadding(0,0,0,24)})
         }
-        root.addView(loading,FrameLayout.LayoutParams(-1,-1));setContentView(root)
+        root.addView(loading,FrameLayout.LayoutParams(-1,-1))
+        backButton = TextView(this).apply {
+            text = "← Back"
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = android.view.Gravity.CENTER
+            setPadding(16, 8, 16, 8)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(16, 35, 61))
+                cornerRadius = 28f
+                setStroke(2, Color.rgb(245, 196, 0))
+            }
+            elevation = 12f
+            visibility = View.GONE
+            setOnClickListener { navigateBack() }
+        }
+        root.addView(backButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.TOP or android.view.Gravity.START
+        ).apply {
+            val margin = (12 * resources.displayMetrics.density).toInt()
+            setMargins(margin, margin, 0, 0)
+        })
+        setContentView(root)
     }
     private fun safeHttpsUrl(value: String?): String? {
         if (value.isNullOrBlank()) return null
