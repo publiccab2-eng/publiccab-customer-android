@@ -1,4 +1,5 @@
 name: Public Cab Android Build (Customer + Driver)
+# Build includes in-app back navigation and fresh-launch home reset.
 on:
   workflow_dispatch:
   push:
