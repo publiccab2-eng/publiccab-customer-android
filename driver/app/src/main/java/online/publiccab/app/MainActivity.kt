@@ -386,5 +386,22 @@ web.visibility = View.GONE
     override fun onResume(){super.onResume();handler.removeCallbacks(configRefresh);refreshPublishedConfig();handler.postDelayed(configRefresh,refreshEveryMs)}
     override fun onPause(){handler.removeCallbacks(configRefresh);super.onPause()}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);try{unregisterReceiver(receiver)}catch(_:Exception){};io.shutdownNow();if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
-    override fun onBackPressed(){if(::web.isInitialized&&web.visibility==View.VISIBLE&&web.canGoBack())web.goBack()else super.onBackPressed()}
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (::web.isInitialized && web.url != null) {
+            val webState = Bundle()
+            web.saveState(webState)
+            outState.putBundle("public_cab_webview_state", webState)
+        }
+        super.onSaveInstanceState(outState)
+    }
+    private fun updateBackButton() {
+        if (!::backButton.isInitialized || !::web.isInitialized) return
+        backButton.visibility = if (web.visibility == View.VISIBLE && web.canGoBack()) View.VISIBLE else View.GONE
+    }
+    private fun navigateBack() {
+        if (!::web.isInitialized || web.visibility != View.VISIBLE) return
+        if (web.canGoBack()) web.goBack()
+        updateBackButton()
+    }
+    override fun onBackPressed(){if(::web.isInitialized&&web.visibility==View.VISIBLE&&web.canGoBack())navigateBack()else super.onBackPressed()}
 }
