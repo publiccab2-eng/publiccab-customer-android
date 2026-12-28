@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private lateinit var backButton: TextView
     private lateinit var loading: LinearLayout
     private lateinit var imagePicker: NativeImagePicker
     private lateinit var nativeDownloads: NativeDownloadHandler
@@ -45,6 +46,7 @@ class MainActivity : Activity() {
     private var currentAllowedHost: String? = null
     private var maintenanceMode = false
     private var hasLoadedWebsite = false
+    private var pendingWebViewState: Bundle? = null
     private val configRefresh = object : Runnable {
         override fun run() {
             refreshPublishedConfig()
@@ -77,6 +79,7 @@ class MainActivity : Activity() {
             if (localeManager.applicationLocales.isEmpty) localeManager.applicationLocales = LocaleList.forLanguageTags("bn-BD")
         }
         super.onCreate(savedInstanceState)
+        pendingWebViewState = savedInstanceState?.getBundle("public_cab_webview_state")
         window.statusBarColor=Color.rgb(16,27,53); window.navigationBarColor=Color.rgb(16,27,53)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         WebView.setWebContentsDebuggingEnabled(false)
