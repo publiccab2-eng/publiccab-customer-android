@@ -46,7 +46,6 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
-    private lateinit var backButton: TextView
     private lateinit var loading: LinearLayout
     private lateinit var logoView: ImageView
     private lateinit var imagePicker: NativeImagePicker
@@ -198,7 +197,6 @@ window.setSoftInputMode(
                 view: WebView?,
                 url: String?
             ) {
-                updateBackButton()
                 if (::nativeDownloads.isInitialized) nativeDownloads.injectBlobSupport(webView)
                 if (!maintenanceMode) {
                     loading.visibility = View.GONE
@@ -386,30 +384,6 @@ window.setSoftInputMode(
             FrameLayout.LayoutParams(-1, -1)
         )
 
-        backButton = TextView(this).apply {
-            text = "← Back"
-            textSize = 14f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(16, 8, 16, 8)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(16, 35, 61))
-                cornerRadius = 28f
-                setStroke(2, Color.rgb(245, 196, 0))
-            }
-            elevation = 12f
-            visibility = View.GONE
-            setOnClickListener { navigateBack() }
-        }
-        root.addView(backButton, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.START
-        ).apply {
-            val margin = (12 * resources.displayMetrics.density).toInt()
-            setMargins(margin, margin, 0, 0)
-        })
 
         setContentView(root)
     }
@@ -495,7 +469,6 @@ window.setSoftInputMode(
                         webView.clearHistory()
                         webView.loadUrl(next)
                     }
-                    updateBackButton()
                 }
             }
         }
@@ -507,15 +480,10 @@ window.setSoftInputMode(
         return candidate == configured || candidate.endsWith(".$configured")
     }
 
-    private fun updateBackButton() {
-        if (!::backButton.isInitialized || !::webView.isInitialized) return
-        backButton.visibility = if (webView.visibility == View.VISIBLE && webView.canGoBack()) View.VISIBLE else View.GONE
-    }
 
     private fun navigateBack() {
         if (!::webView.isInitialized || webView.visibility != View.VISIBLE) return
         if (webView.canGoBack()) webView.goBack()
-        updateBackButton()
     }
 
     private fun showInternetError() {
